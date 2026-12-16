@@ -1,9 +1,17 @@
 import { api } from './browser';
+import type { EditPatch } from './storage';
+import type { Edit } from './types';
 
 /** Every message in the extension. Add a variant here, then handle it in its receiver. */
 export type Message =
   | { type: 'ping'; from: Sender }
-  | { type: 'content-ping' };
+  | { type: 'content-ping' }
+  | { type: 'edits-for-url'; url: string }
+  | { type: 'edits-list'; origin: string }
+  | { type: 'edit-add'; edit: Edit }
+  | { type: 'edit-update'; origin: string; id: string; patch: EditPatch }
+  | { type: 'edit-remove'; origin: string; id: string }
+  | { type: 'edits-clear'; origin?: string };
 
 export type Sender = 'popup' | 'content';
 
@@ -11,6 +19,15 @@ export type Sender = 'popup' | 'content';
 export interface Responses {
   ping: { type: 'pong'; from: 'background'; echo: Sender };
   'content-ping': { type: 'pong'; from: 'content'; url: string };
+  /** Enabled edits that apply on the page (content script). */
+  'edits-for-url': Edit[];
+  /** All edits saved for an origin (popup). */
+  'edits-list': Edit[];
+  'edit-add': { ok: true };
+  'edit-update': Edit | null;
+  'edit-remove': { ok: true };
+  /** Clears one origin, or everything when `origin` is omitted. */
+  'edits-clear': { ok: true };
 }
 
 export type Response<M extends Message> = Responses[M['type']];
@@ -25,15 +42,17 @@ export function sendToTab<M extends Message>(tabId: number, message: M): Promise
   return api.tabs.sendMessage(tabId, message) as Promise<Response<M>>;
 }
 
+type Reply = Responses[Message['type']];
+
 /**
- * Register a handler. Return a response synchronously, or undefined to ignore the message.
+ * Register a handler. Return a response (or a promise of one), or undefined to ignore the message.
  * Uses sendResponse + `return true`, the one pattern that works in both Chrome and Firefox.
  */
-export function onMessage(handler: (message: Message) => Responses[Message['type']] | undefined): void {
+export function onMessage(handler: (message: Message) => Reply | Promise<Reply> | undefined): void {
   api.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
     const response = handler(message);
     if (response === undefined) return false;
-    sendResponse(response);
+    void Promise.resolve(response).then(sendResponse);
     return true;
   });
 }

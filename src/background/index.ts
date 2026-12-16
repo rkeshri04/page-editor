@@ -1,7 +1,27 @@
+import { api } from '../shared/browser';
 import { onMessage } from '../shared/messages';
+import { createStore } from '../shared/storage';
 
-// Message router. Storage access will live here from Phase 2.
+const store = createStore(api.storage.local);
+
+// Message router and the only place that touches storage.
 onMessage((message) => {
-  if (message.type === 'ping') return { type: 'pong', from: 'background', echo: message.from };
-  return undefined;
+  switch (message.type) {
+    case 'ping':
+      return { type: 'pong', from: 'background', echo: message.from };
+    case 'edits-for-url':
+      return store.listForUrl(message.url, true);
+    case 'edits-list':
+      return store.listByOrigin(message.origin);
+    case 'edit-add':
+      return store.add(message.edit).then(() => ({ ok: true as const }));
+    case 'edit-update':
+      return store.update(message.origin, message.id, message.patch);
+    case 'edit-remove':
+      return store.remove(message.origin, message.id).then(() => ({ ok: true as const }));
+    case 'edits-clear':
+      return (message.origin ? store.clearOrigin(message.origin) : store.clearAll()).then(() => ({ ok: true as const }));
+    default:
+      return undefined;
+  }
 });
