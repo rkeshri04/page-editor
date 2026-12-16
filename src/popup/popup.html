@@ -4,16 +4,38 @@
     <meta charset="utf-8" />
     <title>Inspect Saver</title>
     <style>
-      body { font: 14px system-ui, sans-serif; margin: 0; padding: 12px; min-width: 240px; }
+      body { font: 13px system-ui, sans-serif; margin: 0; padding: 12px; width: 340px; color: #222; }
       h1 { font-size: 16px; margin: 0 0 8px; }
-      button { font: inherit; padding: 6px 12px; margin-bottom: 8px; cursor: pointer; }
-      pre { margin: 0; white-space: pre-wrap; color: #555; }
+      h2 { font-size: 13px; margin: 12px 0 6px; }
+      button { font: inherit; padding: 4px 10px; cursor: pointer; }
+      #pick { padding: 6px 12px; margin-bottom: 4px; }
+      #status { margin: 0 0 4px; color: #b00; }
+      #origin { color: #555; margin: 0 0 6px; word-break: break-all; }
+      ul { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+      li { border: 1px solid #ddd; border-radius: 6px; padding: 8px; margin-bottom: 6px; }
+      li.off { opacity: 0.6; }
+      .sel { font: 12px ui-monospace, monospace; word-break: break-all; margin-bottom: 4px; }
+      .meta { color: #666; font-size: 12px; margin-bottom: 6px; }
+      .row { display: flex; align-items: center; gap: 8px; }
+      .row .grow { flex: 1; }
+      .row label { display: flex; align-items: center; gap: 4px; }
+      .empty { color: #666; margin: 4px 0; }
+      .footer { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+      .danger { color: #b00; }
     </style>
   </head>
   <body>
     <h1>Inspect Saver</h1>
     <button id="pick" type="button" disabled>Pick element</button>
-    <pre id="status">checking…</pre>
+    <p id="status"></p>
+    <h2>Saved on this site</h2>
+    <p id="origin"></p>
+    <ul id="list"></ul>
+    <p id="empty" class="empty" hidden>Nothing saved here yet.</p>
+    <div class="footer">
+      <button id="clear-site" type="button" class="danger" hidden>Clear all for this site</button>
+      <button id="clear-all" type="button" class="danger" hidden>Clear all sites</button>
+    </div>
     <script src="popup.js"></script>
   </body>
 </html>

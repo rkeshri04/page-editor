@@ -86,6 +86,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const textarea = el('textarea', { value: baseline.text ?? '' });
   const attrs = pairList('Attributes', baseline.attrs, { keepEmpty: true, normalize: (n) => (n !== 'style' && ATTR_NAME.test(n) ? n : null) }, update);
   const styles = pairList('Inline styles', baseline.style, { keepEmpty: false, normalize: (n) => (STYLE_NAME.test(n.toLowerCase()) ? (n.startsWith('--') ? n : n.toLowerCase()) : null) }, update);
+  const lockBox = el('input', { type: 'checkbox', checked: baseline.blockClick });
   const removeBox = el('input', { type: 'checkbox' });
   const error = el('div', { className: 'error', hidden: true });
   const hint = el('div', { className: 'muted', textContent: 'Applies to the whole site. No changes yet.' });
@@ -101,6 +102,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const body = el('div', { className: 'body' },
     el('div', { className: 'target', textContent: describe(target) }),
     textSection, attrs.section, styles.section,
+    el('label', { className: 'remove', title: 'Clicking does nothing and no link address shows. Looks stay the same.' }, lockBox, 'Disable click / link'),
     el('label', { className: 'remove' }, removeBox, 'Remove this element'),
     error, hint,
     el('div', { className: 'foot' }, cancel, save),
@@ -109,7 +111,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
 
   /** The state the form describes, applied on top of what the element currently is. */
   function readForm(current: ElementState): ElementState {
-    return { text: canEditText ? textarea.value : current.text, attrs: attrs.read(), style: styles.read(), removed: false };
+    return { text: canEditText ? textarea.value : current.text, attrs: attrs.read(), style: styles.read(), removed: false, blockClick: lockBox.checked };
   }
 
   /** The changes made so far, or null when nothing differs from the start. */
@@ -146,12 +148,13 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
 
   removeBox.addEventListener('change', () => {
     setHidden(removeBox.checked);
-    textarea.disabled = removeBox.checked;
+    textarea.disabled = lockBox.disabled = removeBox.checked;
     attrs.setDisabled(removeBox.checked);
     styles.setDisabled(removeBox.checked);
     update();
   });
   textarea.addEventListener('input', update);
+  lockBox.addEventListener('change', update);
   parent.addEventListener('click', () => target.parentElement && handlers.onRetarget(target.parentElement));
   child.addEventListener('click', () => target.firstElementChild && handlers.onRetarget(target.firstElementChild));
   cancel.addEventListener('click', handlers.onCancel);

@@ -7,6 +7,8 @@ export interface Changes {
   attrs?: Record<string, string | null>;
   style?: Record<string, string | null>;
   removed?: boolean;
+  /** Make the element ignore clicks (and hide its link target). `false` undoes it. */
+  blockClick?: boolean;
 }
 
 /** One saved "inspect element". */
@@ -33,4 +35,5 @@ export interface ElementState {
   attrs: Record<string, string>;
   style: Record<string, string>;
   removed: boolean;
+  blockClick: boolean;
 }

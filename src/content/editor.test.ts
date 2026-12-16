@@ -16,6 +16,9 @@ const type = (input: HTMLInputElement | HTMLTextAreaElement, value: string) => {
 };
 const button = (label: string) => Array.from(ui.root.querySelectorAll('button')).find((b) => b.textContent === label)!;
 
+const checkbox = (label: string) =>
+  Array.from(ui.root.querySelectorAll('label')).find((l) => l.textContent === label)!.querySelector('input')!;
+
 beforeEach(() => {
   document.body.innerHTML = '<h1 id="t" class="a" style="color: red">Hello</h1>';
   target = document.getElementById('t')!;
@@ -77,7 +80,7 @@ describe('editor', () => {
   });
 
   it('remove hides while previewing, saves removed, and revert unhides', () => {
-    const remove = q<HTMLInputElement>('input[type=checkbox]');
+    const remove = checkbox('Remove this element');
     remove.checked = true;
     remove.dispatchEvent(new Event('change'));
     expect(target.style.visibility).toBe('hidden');
@@ -85,6 +88,21 @@ describe('editor', () => {
     expect(handlers.onSave).toHaveBeenCalledWith({ removed: true });
     editor.revert();
     expect(target.outerHTML).toBe('<h1 id="t" class="a" style="color: red">Hello</h1>');
+  });
+
+  it('disable click previews, saves blockClick, and revert restores the link', () => {
+    document.body.innerHTML = '<a id="l" href="/x">go</a>';
+    editor.destroy();
+    target = document.getElementById('l')!;
+    editor = openEditor(ui, target, handlers);
+    const box = checkbox('Disable click / link');
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(target.hasAttribute('href')).toBe(false);
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ blockClick: true });
+    editor.revert();
+    expect(target.outerHTML).toBe('<a id="l" href="/x">go</a>');
   });
 
   it('shows an error and stays open when saving fails', async () => {

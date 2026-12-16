@@ -1,3 +1,4 @@
+import { isLocked, lock, lockedHref, lockedStyle, setLockedHref, unlock } from './lock';
 import type { Changes, ElementState } from './types';
 
 /** Snapshot an element's editable state. Style is read from the inline `style` attribute only. */
@@ -14,11 +15,21 @@ export function snapshot(el: Element): ElementState {
       style[prop] = inline.getPropertyValue(prop);
     }
   }
+  // A locked element has no `href` and some pinned inline styles; report it as it was before locking.
+  const href = lockedHref(el);
+  if (href !== undefined) {
+    if (href !== null) attrs.href = href;
+    for (const [prop, value] of Object.entries(lockedStyle(el) ?? {})) {
+      if (value) style[prop] = value;
+      else delete style[prop];
+    }
+  }
   return {
     text: el.children.length === 0 ? (el.textContent ?? '') : null,
     attrs,
     style,
     removed: false,
+    blockClick: isLocked(el),
   };
 }
 
@@ -43,6 +54,7 @@ export function diff(before: ElementState, after: ElementState): Changes {
   const style = diffMap(before.style, after.style);
   if (style) changes.style = style;
   if (after.removed && !before.removed) changes.removed = true;
+  if (after.blockClick !== before.blockClick) changes.blockClick = after.blockClick;
   return changes;
 }
 
@@ -54,7 +66,8 @@ export function apply(el: Element, changes: Changes): void {
   }
   if (changes.text !== undefined && el.textContent !== changes.text) el.textContent = changes.text;
   for (const [name, value] of Object.entries(changes.attrs ?? {})) {
-    if (value === null) el.removeAttribute(name);
+    if (name === 'href' && isLocked(el)) setLockedHref(el, value);
+    else if (value === null) el.removeAttribute(name);
     else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
   const inline = (el as HTMLElement).style;
@@ -62,4 +75,6 @@ export function apply(el: Element, changes: Changes): void {
     if (value === null) inline.removeProperty(prop);
     else if (inline.getPropertyValue(prop) !== value) inline.setProperty(prop, value);
   }
+  if (changes.blockClick) lock(el);
+  else if (changes.blockClick === false) unlock(el);
 }
