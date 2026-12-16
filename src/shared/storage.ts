@@ -20,11 +20,18 @@ export interface NewEditInput {
   scope?: Scope;
 }
 
+/** `randomUUID` only exists in secure contexts, and content scripts on http pages are not one. */
+function newId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** Build a new edit from a page URL. Default scope is the whole site. */
 export function createEdit(input: NewEditInput): Edit {
   const url = new URL(input.url);
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     origin: url.origin,
     scope: input.scope ?? 'site',
     path: url.pathname,

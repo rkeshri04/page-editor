@@ -6,6 +6,7 @@ import type { Edit } from './types';
 export type Message =
   | { type: 'ping'; from: Sender }
   | { type: 'content-ping' }
+  | { type: 'start-pick' }
   | { type: 'edits-for-url'; url: string }
   | { type: 'edits-list'; origin: string }
   | { type: 'edit-add'; edit: Edit }
@@ -19,6 +20,8 @@ export type Sender = 'popup' | 'content';
 export interface Responses {
   ping: { type: 'pong'; from: 'background'; echo: Sender };
   'content-ping': { type: 'pong'; from: 'content'; url: string };
+  /** Popup → content script: begin pick mode on the page. */
+  'start-pick': { ok: true };
   /** Enabled edits that apply on the page (content script). */
   'edits-for-url': Edit[];
   /** All edits saved for an origin (popup). */

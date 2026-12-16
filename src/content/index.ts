@@ -1,8 +1,13 @@
 import { onMessage, sendToBackground } from '../shared/messages';
 import { startEngine } from './engine';
+import { startPickSession } from './session';
 
 onMessage((message) => {
   if (message.type === 'content-ping') return { type: 'pong', from: 'content', url: location.href };
+  if (message.type === 'start-pick') {
+    startPickSession(document);
+    return { ok: true };
+  }
   return undefined;
 });
 
