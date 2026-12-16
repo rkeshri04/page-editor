@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inspect Saver: apply engine test page</title>
+<!-- Serve over http (content scripts skip file://): python3 -m http.server 8000 --directory test-pages -->
+<body>
+  <h1 id="static">Static heading</h1>
+  <div id="app"></div>
+  <script>
+    // Renders 1s after load, then re-renders every 2s (what React/Vue do when state changes).
+    const app = document.getElementById('app');
+    const render = (n) => (app.innerHTML = `<h2 id="late">Late heading (render ${n})</h2><p class="note">A note</p>`);
+    let n = 0;
+    setTimeout(() => { render(++n); setInterval(() => render(++n), 2000); }, 1000);
+  </script>
+</body>

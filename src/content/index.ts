@@ -1,12 +1,13 @@
 import { onMessage, sendToBackground } from '../shared/messages';
+import { startEngine } from './engine';
 
 onMessage((message) => {
   if (message.type === 'content-ping') return { type: 'pong', from: 'content', url: location.href };
   return undefined;
 });
 
-// Round trip content -> background, logged to the page console.
-sendToBackground({ type: 'ping', from: 'content' }).then(
-  (res) => console.log('[Inspect Saver] content script loaded; background replied', res),
-  (err) => console.warn('[Inspect Saver] background unreachable', err),
+// Load the enabled edits that match this page and keep them applied.
+sendToBackground({ type: 'edits-for-url', url: location.href }).then(
+  (edits) => startEngine(document, edits),
+  (err) => console.warn('[Inspect Saver] could not load edits', err),
 );
