@@ -1,23 +1,68 @@
 import { describe, expect, it } from 'vitest';
-import { describeScope, summarizeChanges } from './summary';
+import type { Edit } from '../shared/types';
+import { describeScope, groupEdits, kindLabel, summarizeChanges } from './summary';
+
+const edit = (over: Partial<Edit>): Edit => ({
+  id: Math.random().toString(),
+  origin: 'https://a.com',
+  scope: 'site',
+  path: '/',
+  search: '',
+  selector: 'a.btn',
+  fallbacks: [],
+  changes: {},
+  enabled: true,
+  createdAt: 1,
+  ...over,
+});
 
 describe('summarizeChanges', () => {
   it('lists each kind of change', () => {
     expect(summarizeChanges({ text: 'x', attrs: { a: '1', b: null }, style: { color: 'red' } })).toBe(
-      'text, 2 attributes, 1 style',
+      'Text, 2 attributes, 1 style',
     );
+    expect(summarizeChanges({ text: 'x', blockClick: true })).toBe('Text, click disabled');
   });
   it('reports removal and empty edits', () => {
-    expect(summarizeChanges({ removed: true, text: 'x' })).toBe('removed');
-    expect(summarizeChanges({})).toBe('no changes');
-    expect(summarizeChanges({ text: 'x', blockClick: true })).toBe('text, click disabled');
+    expect(summarizeChanges({ removed: true, text: 'x' })).toBe('Removed');
+    expect(summarizeChanges({})).toBe('No changes');
   });
 });
 
 describe('describeScope', () => {
   it('describes each scope', () => {
-    expect(describeScope({ scope: 'site', path: '/a', search: '' })).toBe('whole site');
+    expect(describeScope({ scope: 'site', path: '/a', search: '' })).toBe('Whole site');
     expect(describeScope({ scope: 'path', path: '/a', search: '?q=1' })).toBe('/a only');
     expect(describeScope({ scope: 'url', path: '/a', search: '?q=1' })).toBe('/a?q=1 only');
+  });
+});
+
+describe('kindLabel', () => {
+  it('uses the stored tag first', () => {
+    expect(kindLabel({ tag: 'button', selector: '#x', fallbacks: [] })).toBe('Button');
+  });
+  it('reads the tag from the selector or XPath', () => {
+    expect(kindLabel({ selector: 'main > div.card h1', fallbacks: [] })).toBe('Heading');
+    expect(kindLabel({ selector: 'a.cb-btn.cb-btn-primary', fallbacks: [] })).toBe('Link');
+    expect(kindLabel({ selector: '#x', fallbacks: ['/html/body/p[2]'] })).toBe('Text');
+  });
+  it('falls back to Element', () => {
+    expect(kindLabel({ selector: '#x', fallbacks: ['//*[@id="x"]'] })).toBe('Element');
+    expect(kindLabel({ tag: 'foo-bar', selector: '#x', fallbacks: [] })).toBe('Element');
+  });
+});
+
+describe('groupEdits', () => {
+  it('merges edits of the same element, newer winning', () => {
+    const groups = groupEdits([
+      edit({ createdAt: 3, changes: { blockClick: true } }),
+      edit({ createdAt: 1, changes: { style: { color: 'red' }, text: 'a' } }),
+      edit({ createdAt: 2, changes: { style: { color: 'blue', margin: '1px' } } }),
+      edit({ selector: 'h1', createdAt: 9, changes: { text: 'x' } }),
+    ]);
+    expect(groups.map((g) => g.selector)).toEqual(['h1', 'a.btn']);
+    expect(groups[1]!.changes).toEqual({ text: 'a', style: { color: 'blue', margin: '1px' }, blockClick: true });
+    expect(groups[1]!.edits).toHaveLength(3);
+    expect(groups[1]!.updatedAt).toBe(3);
   });
 });

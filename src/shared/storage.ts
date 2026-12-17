@@ -16,6 +16,7 @@ export interface NewEditInput {
   url: string;
   selector: string;
   fallbacks?: string[];
+  tag?: string;
   changes: Changes;
   scope?: Scope;
 }
@@ -37,6 +38,7 @@ export function createEdit(input: NewEditInput): Edit {
     path: url.pathname,
     search: url.search,
     selector: input.selector,
+    ...(input.tag && { tag: input.tag }),
     fallbacks: input.fallbacks ?? [],
     changes: input.changes,
     enabled: true,

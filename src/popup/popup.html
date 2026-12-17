@@ -12,13 +12,19 @@
       #status { margin: 0 0 4px; color: #b00; }
       #origin { color: #555; margin: 0 0 6px; word-break: break-all; }
       ul { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
-      li { border: 1px solid #ddd; border-radius: 6px; padding: 8px; margin-bottom: 6px; }
-      li.off { opacity: 0.6; }
-      .sel { font: 12px ui-monospace, monospace; word-break: break-all; margin-bottom: 4px; }
-      .meta { color: #666; font-size: 12px; margin-bottom: 6px; }
-      .row { display: flex; align-items: center; gap: 8px; }
-      .row .grow { flex: 1; }
-      .row label { display: flex; align-items: center; gap: 4px; }
+      li { border: 1px solid #e2e2e2; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+      li.off .title, li.off .meta { opacity: 0.5; }
+      .title { display: flex; align-items: baseline; gap: 8px; }
+      .kind { font-size: 14px; font-weight: 600; }
+      .scope-tag { font-size: 11px; color: #666; background: #f1f1f1; border-radius: 10px; padding: 1px 7px; }
+      .meta { color: #777; font-size: 11px; margin: 2px 0 8px; }
+      .row { display: flex; align-items: center; gap: 6px; }
+      .row .grow { flex: 1; min-width: 0; }
+      .row select { font: inherit; padding: 3px; }
+      .switch { appearance: none; width: 30px; height: 18px; border-radius: 9px; background: #bbb; position: relative; cursor: pointer; margin: 0; flex: none; transition: background 0.15s; }
+      .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+      .switch:checked { background: #2a7de1; }
+      .switch:checked::after { left: 14px; }
       .empty { color: #666; margin: 4px 0; }
       .footer { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
       .danger { color: #b00; }

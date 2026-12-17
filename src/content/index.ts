@@ -1,4 +1,5 @@
 import { onMessage, sendToBackground } from '../shared/messages';
+import { resolveElement } from '../shared/selector';
 import { startEngine } from './engine';
 import { startPickSession } from './session';
 
@@ -7,6 +8,11 @@ onMessage((message) => {
   if (message.type === 'start-pick') {
     startPickSession(document);
     return { ok: true };
+  }
+  if (message.type === 'start-edit') {
+    const target = resolveElement(document, message.selector, message.fallbacks);
+    if (target) startPickSession(document, target);
+    return { ok: target !== null };
   }
   return undefined;
 });

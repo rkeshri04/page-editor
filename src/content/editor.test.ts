@@ -98,7 +98,7 @@ describe('editor', () => {
     const box = checkbox('Disable click / link');
     box.checked = true;
     box.dispatchEvent(new Event('change'));
-    expect(target.hasAttribute('href')).toBe(false);
+    expect(target.getAttribute('href')).toBe('javascript:void(0)');
     button('Save').click();
     expect(handlers.onSave).toHaveBeenCalledWith({ blockClick: true });
     editor.revert();

@@ -7,8 +7,11 @@ import { createUi } from './ui';
 
 let active = false;
 
-/** One pick-and-edit session: pick an element, edit it in the panel, save or cancel. Ignored if one is already running. */
-export function startPickSession(doc: Document): void {
+/**
+ * One pick-and-edit session: pick an element (or start on `initial`), edit it in the panel, save or cancel.
+ * Ignored if one is already running.
+ */
+export function startPickSession(doc: Document, initial?: Element): void {
   if (active) return;
   active = true;
 
@@ -49,7 +52,7 @@ export function startPickSession(doc: Document): void {
         edit(next);
       },
       async onSave(changes) {
-        await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes }) });
+        await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes, tag: target.tagName.toLowerCase() }) });
         if (changes.removed) target.remove();
         editor?.destroy();
         editor = null;
@@ -61,6 +64,11 @@ export function startPickSession(doc: Document): void {
     });
   }
 
+  if (initial) {
+    win.addEventListener('keydown', onEscape, true);
+    edit(initial);
+    return;
+  }
   stopPicker = startPicker(ui, doc, {
     onPick(target) {
       win.addEventListener('keydown', onEscape, true);

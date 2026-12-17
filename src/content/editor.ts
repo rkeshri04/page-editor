@@ -102,7 +102,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const body = el('div', { className: 'body' },
     el('div', { className: 'target', textContent: describe(target) }),
     textSection, attrs.section, styles.section,
-    el('label', { className: 'remove', title: 'Clicking does nothing and no link address shows. Looks stay the same.' }, lockBox, 'Disable click / link'),
+    el('label', { className: 'remove', title: 'Clicking does nothing. Links show javascript:void(0) on hover. Looks stay the same.' }, lockBox, 'Disable click / link'),
     el('label', { className: 'remove' }, removeBox, 'Remove this element'),
     error, hint,
     el('div', { className: 'foot' }, cancel, save),

@@ -8,11 +8,11 @@ function make(html: string): HTMLElement {
 }
 
 describe('blockClick', () => {
-  it('removes the href but snapshot still reports it', () => {
+  it('swaps the href for javascript:void(0) but snapshot still reports it', () => {
     const a = make('<a href="/x" class="c">go</a>');
     const before = snapshot(a);
     apply(a, { blockClick: true });
-    expect(a.hasAttribute('href')).toBe(false);
+    expect(a.getAttribute('href')).toBe('javascript:void(0)');
     const after = snapshot(a);
     expect(after.blockClick).toBe(true);
     expect(after.attrs).toEqual(before.attrs);
@@ -42,11 +42,11 @@ describe('blockClick', () => {
     const changes = { blockClick: true, attrs: { href: '/y' } };
     apply(a, changes);
     apply(a, changes);
-    expect(a.hasAttribute('href')).toBe(false);
+    expect(a.getAttribute('href')).toBe('javascript:void(0)');
     expect(snapshot(a).attrs.href).toBe('/y');
     apply(a, { blockClick: false });
     expect(a.getAttribute('href')).toBe('/y');
-    expect(a.getAttribute('style')).toBe('margin: 1px;');
+    expect(a.getAttribute('style')).toBe('margin: 1px');
   });
 
   it('undoing restores the original after a preview', () => {

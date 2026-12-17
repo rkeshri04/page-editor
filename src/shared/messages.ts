@@ -7,6 +7,7 @@ export type Message =
   | { type: 'ping'; from: Sender }
   | { type: 'content-ping' }
   | { type: 'start-pick' }
+  | { type: 'start-edit'; selector: string; fallbacks: string[] }
   | { type: 'edits-for-url'; url: string }
   | { type: 'edits-list'; origin: string }
   | { type: 'edit-add'; edit: Edit }
@@ -22,6 +23,8 @@ export interface Responses {
   'content-ping': { type: 'pong'; from: 'content'; url: string };
   /** Popup → content script: begin pick mode on the page. */
   'start-pick': { ok: true };
+  /** Popup → content script: open the editor on a saved edit's element. `ok: false` when it is not on the page. */
+  'start-edit': { ok: boolean };
   /** Enabled edits that apply on the page (content script). */
   'edits-for-url': Edit[];
   /** All edits saved for an origin (popup). */

@@ -1,7 +1,7 @@
 import { api } from '../shared/browser';
 import { sendToBackground, sendToTab } from '../shared/messages';
-import type { Edit, Scope } from '../shared/types';
-import { describeScope, summarizeChanges } from './summary';
+import type { Scope } from '../shared/types';
+import { describeScope, groupEdits, summarizeChanges, type Group } from './summary';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $('status');
@@ -51,48 +51,66 @@ const SCOPES: [Scope, string][] = [
   ['url', 'Exact URL'],
 ];
 
-function renderEdit(edit: Edit): HTMLLIElement {
-  const li = el('li', edit.enabled ? '' : 'off');
-  li.append(el('div', 'sel', edit.selector));
-  li.append(
-    el('div', 'meta', `${summarizeChanges(edit.changes)} · ${describeScope(edit)} · ${new Date(edit.createdAt).toLocaleString()}`),
-  );
+const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Apply a change to every saved edit of an element, then reload the list. */
+async function changeAll(group: Group, patch: { enabled?: boolean; scope?: Scope }): Promise<void> {
+  await Promise.all(group.edits.map((e) => sendToBackground({ type: 'edit-update', origin: e.origin, id: e.id, patch })));
+  await refresh();
+}
+
+function renderGroup(group: Group): HTMLLIElement {
+  const li = el('li', group.enabled ? '' : 'off');
+
+  const title = el('div', 'title');
+  title.append(el('span', 'kind', group.label), el('span', 'scope-tag', describeScope(group)));
+  title.title = group.selector;
+  li.append(title, el('div', 'meta', `${summarizeChanges(group.changes)} · ${DATE.format(group.updatedAt)}`));
 
   const row = el('div', 'row');
-  const toggleLabel = el('label');
   const toggle = el('input');
   toggle.type = 'checkbox';
-  toggle.checked = edit.enabled;
-  toggle.addEventListener('change', () => change({ enabled: toggle.checked }));
-  toggleLabel.append(toggle, 'On');
+  toggle.className = 'switch';
+  toggle.checked = group.enabled;
+  toggle.title = group.enabled ? 'On: applied on page load' : 'Off: not applied';
+  toggle.addEventListener('change', () => changeAll(group, { enabled: toggle.checked }));
 
   const scope = el('select', 'grow');
-  for (const [value, label] of SCOPES) scope.append(new Option(label, value, false, value === edit.scope));
-  scope.addEventListener('change', () => change({ scope: scope.value as Scope }));
+  for (const [value, label] of SCOPES) scope.append(new Option(label, value, false, value === group.scope));
+  scope.addEventListener('change', () => changeAll(group, { scope: scope.value as Scope }));
+
+  const editButton = el('button', '', 'Edit');
+  editButton.addEventListener('click', async () => {
+    if (tabId === undefined) return;
+    status.textContent = '';
+    try {
+      const { ok } = await sendToTab(tabId, { type: 'start-edit', selector: group.selector, fallbacks: group.fallbacks });
+      if (ok) window.close();
+      else status.textContent = 'This element is not on the current page.';
+    } catch {
+      status.textContent = 'Cannot edit on this page. Try reloading it.';
+    }
+  });
 
   const remove = el('button', 'danger', 'Delete');
   remove.addEventListener('click', async () => {
-    await sendToBackground({ type: 'edit-remove', origin: edit.origin, id: edit.id });
+    await Promise.all(group.edits.map((e) => sendToBackground({ type: 'edit-remove', origin: e.origin, id: e.id })));
     await refresh();
   });
 
-  row.append(toggleLabel, scope, remove);
+  row.append(toggle, scope, editButton, remove);
   li.append(row);
-
-  async function change(patch: { enabled?: boolean; scope?: Scope }): Promise<void> {
-    await sendToBackground({ type: 'edit-update', origin: edit.origin, id: edit.id, patch });
-    await refresh();
-  }
   return li;
 }
 
 async function refresh(): Promise<void> {
   if (!origin) return;
   $('origin').textContent = origin;
-  const edits = [...(await sendToBackground({ type: 'edits-list', origin }))].sort((a, b) => b.createdAt - a.createdAt);
-  list.replaceChildren(...edits.map(renderEdit));
-  empty.hidden = edits.length > 0;
-  clearSite.hidden = edits.length === 0;
+  const edits = await sendToBackground({ type: 'edits-list', origin });
+  const groups = groupEdits(edits);
+  list.replaceChildren(...groups.map(renderGroup));
+  empty.hidden = groups.length > 0;
+  clearSite.hidden = groups.length === 0;
   clearAll.hidden = false;
 }
 

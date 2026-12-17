@@ -1,7 +1,8 @@
 /**
- * "Disable click": the element stops reacting to clicks and shows no link target in the browser's status bar.
- * Links lose their `href` (kept here so it can be restored and still read by `snapshot`). The properties the
- * link styling depends on (color, underline, cursor) are pinned inline so the element looks the same.
+ * "Disable click": the element stops reacting to clicks. Links get `href="javascript:void(0)"`, so the browser's
+ * status bar shows that instead of the real address (the original is kept here so it can be restored and still
+ * read by `snapshot`). The click guard means the URL never runs. Color, underline and cursor are pinned inline
+ * if they would change, so the element looks the same.
  */
 interface Lock {
   /** The original `href`, or null when the element had none. */
@@ -12,6 +13,7 @@ interface Lock {
   hadStyleAttr: boolean;
 }
 
+const VOID_HREF = 'javascript:void(0)';
 const LOOK = ['color', 'text-decoration', 'cursor'] as const;
 const locks = new WeakMap<Element, Lock>();
 const guarded = new WeakSet<Window>();
@@ -45,7 +47,7 @@ export function lock(el: Element): void {
   const inline = (el as HTMLElement).style;
   const before = LOOK.map((prop) => win.getComputedStyle(el).getPropertyValue(prop));
   const state: Lock = { href: el.getAttribute('href'), pinned: {}, hadStyleAttr: el.hasAttribute('style') };
-  if (state.href !== null) el.removeAttribute('href');
+  if (state.href !== null) el.setAttribute('href', VOID_HREF);
   locks.set(el, state);
   if (!inline) return;
   const after = win.getComputedStyle(el);

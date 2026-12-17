@@ -21,6 +21,8 @@ export interface Edit {
   /** Query string (with leading `?` or empty), used by `url` scope. */
   search: string;
   selector: string;
+  /** Lowercase tag name of the element when it was saved (for display). Absent on older edits. */
+  tag?: string;
   /** XPath expressions tried when `selector` finds nothing. */
   fallbacks: string[];
   changes: Changes;
