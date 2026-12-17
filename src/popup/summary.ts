@@ -1,3 +1,4 @@
+import { isHideOnly } from '../shared/changes';
 import { matchesScope } from '../shared/scope';
 import type { Changes, Edit } from '../shared/types';
 
@@ -7,6 +8,9 @@ export interface Group {
   fallbacks: string[];
   /** Every edit that targets this element, oldest first. */
   edits: Edit[];
+  /** The records that only hide the element, and all the others. Each kind has its own on/off switch. */
+  hideEdits: Edit[];
+  otherEdits: Edit[];
   /** All changes merged, newer edits overriding older ones. */
   changes: Changes;
   enabled: boolean;
@@ -44,12 +48,13 @@ export function kindLabel(edit: Pick<Edit, 'tag' | 'selector' | 'fallbacks'>): s
   return (tag && KINDS[tag]) || 'Element';
 }
 
-/** Merge a list of changes in order; later ones win. */
+/** Merge a list of changes in order; later ones win. Switched-off edits don't count unless every edit is off. */
 function mergeChanges(list: Changes[]): Changes {
   const merged: Changes = {};
   for (const c of list) {
     if (c.text !== undefined) merged.text = c.text;
     if (c.removed !== undefined) merged.removed = c.removed;
+    if (c.image !== undefined) merged.image = c.image;
     if (c.blockClick !== undefined) merged.blockClick = c.blockClick;
     if (c.attrs) merged.attrs = { ...merged.attrs, ...c.attrs };
     if (c.style) merged.style = { ...merged.style, ...c.style };
@@ -71,7 +76,9 @@ export function groupEdits(edits: Edit[]): Group[] {
       selector: newest.selector,
       fallbacks: newest.fallbacks,
       edits: list,
-      changes: mergeChanges(list.map((e) => e.changes)),
+      hideEdits: list.filter((e) => isHideOnly(e.changes)),
+      otherEdits: list.filter((e) => !isHideOnly(e.changes)),
+      changes: mergeChanges((list.some((e) => e.enabled) ? list.filter((e) => e.enabled) : list).map((e) => e.changes)),
       enabled: list.some((e) => e.enabled),
       scope: newest.scope,
       path: newest.path,
@@ -84,9 +91,10 @@ export function groupEdits(edits: Edit[]): Group[] {
 
 /** What changed, e.g. "Text, 2 attributes, style". Capitalised so it reads as a sentence start. */
 export function summarizeChanges(changes: Changes): string {
-  if (changes.removed) return 'Removed';
   const parts: string[] = [];
+  if (changes.removed) parts.push('hidden');
   if (changes.text !== undefined) parts.push('text');
+  if (changes.image) parts.push('image');
   const attrs = Object.keys(changes.attrs ?? {}).length;
   if (attrs) parts.push(attrs === 1 ? '1 attribute' : `${attrs} attributes`);
   const styles = Object.keys(changes.style ?? {}).length;

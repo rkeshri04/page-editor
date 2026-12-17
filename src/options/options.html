@@ -3,28 +3,37 @@
   <head>
     <meta charset="utf-8" />
     <title>Inspect Saver: export and import</title>
+    <link rel="stylesheet" href="ui.css" />
     <style>
-      body { font: 14px system-ui, sans-serif; margin: 0 auto; padding: 24px; max-width: 520px; color: #222; }
-      h1 { font-size: 20px; margin: 0 0 4px; }
-      h2 { font-size: 15px; margin: 24px 0 4px; }
-      p { margin: 4px 0 10px; color: #555; }
-      button, label.button { font: inherit; padding: 6px 12px; cursor: pointer; border: 1px solid #999; border-radius: 6px; background: #f5f5f5; display: inline-block; }
+      body { max-width: 480px; margin: 0 auto; padding: 40px 24px; display: flex; flex-direction: column; gap: 24px; font-size: 14px; }
+      h1 { font-size: 20px; }
+      section { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+      section p, #count { color: var(--muted); }
+      button, label.button { padding: 8px 14px; }
+      label.button { font: inherit; background: var(--surface); border-radius: 6px; cursor: pointer; }
+      label.button:hover { background: var(--surface-hover); }
       input[type="file"] { display: none; }
-      #message { margin-top: 16px; min-height: 1.4em; }
-      #message.error { color: #b00; }
+      #message { min-height: 1.4em; }
+      #message.error { color: var(--danger); }
     </style>
   </head>
   <body>
-    <h1>Inspect Saver</h1>
-    <p id="count">Loading…</p>
+    <header>
+      <h1>Inspect Saver</h1>
+      <p id="count">Loading…</p>
+    </header>
 
-    <h2>Export</h2>
-    <p>Save every inspect element, on every site, to a JSON file.</p>
-    <button id="export" type="button" disabled>Export to file</button>
+    <section>
+      <h2>Export</h2>
+      <p>Save every inspect element, on every site, to a JSON file.</p>
+      <button id="export" type="button" disabled>Export to file</button>
+    </section>
 
-    <h2>Import</h2>
-    <p>Add the edits from an export file. Edits already saved here are skipped, so importing twice is safe.</p>
-    <label class="button">Choose file to import<input id="import" type="file" accept=".json,application/json" /></label>
+    <section>
+      <h2>Import</h2>
+      <p>Add the edits from an export file. Edits already saved here are skipped, so importing twice is safe.</p>
+      <label class="button">Choose file<input id="import" type="file" accept=".json,application/json" /></label>
+    </section>
 
     <p id="message" role="status"></p>
     <script src="options.js"></script>

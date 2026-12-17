@@ -2,6 +2,8 @@
 /** `sizes` are the icon pixel sizes the build produces (`icons/icon-<size>.png`). */
 export function createManifest(target, version, sizes) {
   const icons = Object.fromEntries(sizes.map((size) => [size, `icons/icon-${size}.png`]));
+  // Gray until a content script reports in (see `page-active`), so unsupported pages look disabled.
+  const grayIcons = Object.fromEntries(sizes.map((size) => [size, `icons/gray-${size}.png`]));
   const base = {
     manifest_version: 3,
     name: 'Inspect Saver',
@@ -9,7 +11,7 @@ export function createManifest(target, version, sizes) {
     description: "Saves your edits to a page's elements and re-applies them on every reload.",
     permissions: ['storage', 'activeTab'],
     icons,
-    action: { default_title: 'Inspect Saver', default_popup: 'popup.html', default_icon: icons },
+    action: { default_title: 'Inspect Saver', default_popup: 'popup.html', default_icon: grayIcons },
     options_ui: { page: 'options.html', open_in_tab: true },
     content_scripts: [
       {

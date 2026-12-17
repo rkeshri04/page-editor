@@ -40,9 +40,13 @@ async function buildTarget(target) {
   }
 
   cpSync(resolve(root, 'src/popup/popup.html'), resolve(outDir, 'popup.html'));
+  cpSync(resolve(root, 'src/shared/ui.css'), resolve(outDir, 'ui.css'));
   cpSync(resolve(root, 'src/options/options.html'), resolve(outDir, 'options.html'));
   mkdirSync(resolve(outDir, 'icons'), { recursive: true });
-  for (const size of ICON_SIZES) writeFileSync(resolve(outDir, 'icons', `icon-${size}.png`), renderIcon(size));
+  for (const size of ICON_SIZES) {
+    writeFileSync(resolve(outDir, 'icons', `icon-${size}.png`), renderIcon(size));
+    writeFileSync(resolve(outDir, 'icons', `gray-${size}.png`), renderIcon(size, true));
+  }
   writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(createManifest(target, version, ICON_SIZES), null, 2));
 }
 

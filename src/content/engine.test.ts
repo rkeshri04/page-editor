@@ -63,13 +63,14 @@ describe('apply engine', () => {
     expect(mutations).toBeLessThan(5);
   });
 
-  it('stops watching after the timeout', async () => {
+  it('keeps watching after it settles, but passes are far apart', async () => {
     document.body.innerHTML = '<h1 id="t">old</h1>';
-    engine = startEngine(document, [edit('#t', { text: 'new' })], { ...fast, timeoutMs: 20 });
+    engine = startEngine(document, [edit('#t', { text: 'new' })], { ...fast, settleMs: 20, slowGapMs: 60 });
     await sleep(40);
-    document.getElementById('t')!.textContent = 'framework';
-    await sleep(20);
-    expect(document.getElementById('t')!.textContent).toBe('framework');
+    expect(engine.searching).toBe(false);
+    document.getElementById('t')!.textContent = 'framework'; // a lazy loader, long after load
+    await sleep(100);
+    expect(document.getElementById('t')!.textContent).toBe('new');
   });
 
   it('does nothing without edits', () => {
@@ -80,23 +81,34 @@ describe('apply engine', () => {
 });
 
 describe('engine status', () => {
-  it('reports which edits found their element, including removed ones', () => {
+  it('reports which edits found their element', () => {
     document.body.innerHTML = '<h1 id="t">old</h1><p id="gone">x</p>';
     const hit = edit('#t', { text: 'new' });
-    const removed = edit('#gone', { removed: true });
+    const hidden = edit('#gone', { removed: true });
     const miss = edit('#nope', { text: 'x' });
-    engine = startEngine(document, [hit, removed, miss], fast);
-    expect([...engine.matched].sort()).toEqual([hit.id, removed.id].sort());
-    expect(engine.running).toBe(true);
+    engine = startEngine(document, [hit, hidden, miss], fast);
+    expect([...engine.matched].sort()).toEqual([hit.id, hidden.id].sort());
+    expect(engine.searching).toBe(true);
     engine.stop();
-    expect(engine.running).toBe(false);
+    expect(engine.searching).toBe(false);
   });
 
-  it('removes a position-selected element once, not the one that shifts into its place', async () => {
+  it('hides an element and keeps it hidden when the page rewrites its style', async () => {
     document.body.innerHTML = '<ul><li>a</li><li>b</li><li>c</li></ul>';
     engine = startEngine(document, [edit('li:nth-of-type(2)', { removed: true })], fast);
-    document.body.append(document.createElement('div'));
+    const li = document.querySelectorAll('li')[1] as HTMLElement;
+    expect(li.style.display).toBe('none');
+    li.setAttribute('style', 'display: block');
     await sleep(30);
-    expect(Array.from(document.querySelectorAll('li'), (li) => li.textContent)).toEqual(['a', 'c']);
+    expect(li.style.display).toBe('none');
+    expect(Array.from(document.querySelectorAll('li'), (l) => (l as HTMLElement).style.display)).toEqual(['', 'none', '']);
+  });
+
+  it('flush applies right away', () => {
+    document.body.innerHTML = '<h1 id="t">old</h1>';
+    engine = startEngine(document, [edit('#t', { text: 'new' })], fast);
+    document.getElementById('t')!.textContent = 'changed';
+    engine.flush();
+    expect(document.getElementById('t')!.textContent).toBe('new');
   });
 });

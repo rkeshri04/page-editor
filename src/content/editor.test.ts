@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apply } from '../shared/diff';
 import type { Changes } from '../shared/types';
 import { openEditor, type Editor } from './editor';
 import { createUi, type Ui } from './ui';
@@ -79,15 +80,17 @@ describe('editor', () => {
     expect(target.outerHTML).toBe('<h1 id="t" class="a" style="color: red">Hello</h1>');
   });
 
-  it('remove hides while previewing, saves removed, and revert unhides', () => {
-    const remove = checkbox('Remove this element');
+  it('hide keeps the element in the page while previewing, saves removed, and revert shows it again', () => {
+    const remove = checkbox('Hide this element');
     remove.checked = true;
     remove.dispatchEvent(new Event('change'));
-    expect(target.style.visibility).toBe('hidden');
+    expect(target.isConnected).toBe(true);
+    expect(target.style.display).toBe('none');
     button('Save').click();
     expect(handlers.onSave).toHaveBeenCalledWith({ removed: true });
     editor.revert();
-    expect(target.outerHTML).toBe('<h1 id="t" class="a" style="color: red">Hello</h1>');
+    expect(target.style.display).toBe('');
+    expect(target.style.color).toBe('red');
   });
 
   it('disable click previews, saves blockClick, and revert restores the link', () => {
@@ -132,17 +135,119 @@ function adds() {
   return Array.from(ui.root.querySelectorAll('button')).filter((b) => b.textContent === '+ Add');
 }
 
-describe('image source', () => {
-  it('drops srcset and sizes when src changes, since srcset would override it', () => {
+describe('hide', () => {
+  it('is saved together with the other changes, and those stay editable while hidden', () => {
+    const remove = checkbox('Hide this element');
+    remove.checked = true;
+    remove.dispatchEvent(new Event('change'));
+    type(q<HTMLTextAreaElement>('textarea'), 'Bye');
+    expect(target.textContent).toBe('Bye');
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ text: 'Bye', removed: true });
+  });
+
+  it('opens ticked for an element that is already hidden, and unticking saves a show', () => {
     editor.destroy();
-    document.body.innerHTML = '<img id="i" src="a.png" srcset="a2.png 2x" sizes="100vw">';
-    const img = document.getElementById('i')!;
-    editor = openEditor(ui, img, handlers);
-    const srcRow = Array.from(ui.root.querySelectorAll('.row')).find((r) => r.querySelector<HTMLInputElement>('input')!.value === 'src')!;
-    type(srcRow.querySelectorAll('input')[1]!, 'b.png');
+    document.body.innerHTML = '<p id="p">x</p>';
+    const p = document.getElementById('p')!;
+    apply(p, { removed: true });
+    editor = openEditor(ui, p, handlers);
+    const box = checkbox('Hide this element');
+    expect(box.checked).toBe(true);
+    expect(button('Save').disabled).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
+    expect(p.style.display).toBe('');
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ removed: false });
+  });
+});
+
+describe('picture field', () => {
+  const open = (html: string, selector?: string) => {
+    editor.destroy();
+    document.body.innerHTML = html;
+    const el = selector ? document.querySelector(selector)! : document.body.firstElementChild!;
+    editor = openEditor(ui, el, handlers);
+    return el;
+  };
+  const field = () => ui.root.querySelector<HTMLInputElement>('.media input')!;
+  const commit = (value: string) => {
+    field().value = value;
+    field().dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  it('replaces an img and saves one image change', () => {
+    const img = open('<img id="i" src="a.png" srcset="a2.png 2x" sizes="100vw">');
+    expect(field().value).toBe('a.png');
+    expect(button('Save').disabled).toBe(true);
+    commit('b.png');
     expect(img.getAttribute('src')).toBe('b.png');
     expect(img.hasAttribute('srcset')).toBe(false);
     button('Save').click();
-    expect(handlers.onSave).toHaveBeenCalledWith({ attrs: { src: 'b.png', srcset: null, sizes: null } });
+    expect(handlers.onSave).toHaveBeenCalledWith({ image: 'b.png' });
+    editor.revert();
+    expect(img.getAttribute('src')).toBe('a.png');
+    expect(img.getAttribute('srcset')).toBe('a2.png 2x');
+  });
+
+  it('replaces an inline svg, whose drawing has no address', () => {
+    const svg = open('<svg viewBox="0 0 10 10"><path d="M0 0"/></svg>');
+    expect(field().value).toBe('');
+    commit('logo.png');
+    expect(svg.firstElementChild!.localName).toBe('image');
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ image: 'logo.png' });
+    editor.revert();
+    expect(svg.firstElementChild!.localName).toBe('path');
+  });
+
+  it('replaces a video poster, an svg image, a picture and a CSS background', () => {
+    expect(open('<video poster="p.png"></video>').getAttribute('poster')).toBe('p.png');
+    commit('q.png');
+    expect(document.querySelector('video')!.getAttribute('poster')).toBe('q.png');
+
+    open('<svg><image href="a.svg"></image></svg>', 'image');
+    commit('b.svg');
+    expect(document.querySelector('image')!.getAttribute('href')).toBe('b.svg');
+
+    open('<picture><source srcset="a.webp"><img src="a.png"></picture>', 'source');
+    commit('b.webp');
+    expect(document.querySelector('img')!.getAttribute('src')).toBe('b.webp');
+
+    const div = open('<div style="background-image: url(a.png); color: red"></div>') as HTMLElement;
+    expect(field().value).toContain('a.png');
+    commit('b.png');
+    expect(div.style.backgroundImage).toContain('b.png');
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenLastCalledWith({ image: 'b.png' });
+  });
+
+  it('shows no field for elements without a picture', () => {
+    expect(ui.root.querySelector('.media')).toBeNull();
+  });
+
+  it('offers the pictures inside an element that has none itself', () => {
+    open('<a href="/"><svg id="s"><path d="M0 0"/></svg></a>');
+    expect(ui.root.querySelector('.media')).toBeNull();
+    button('svg#s').click();
+    expect(handlers.onRetarget).toHaveBeenCalledWith(document.getElementById('s'));
+  });
+
+  it('turns an uploaded image into a data URL, and rejects other files', async () => {
+    const img = open('<img src="a.png">');
+    const input = ui.root.querySelector<HTMLInputElement>('input[type=file]')!;
+    const pick = (file: File) => {
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      return new Promise((r) => setTimeout(r, 20));
+    };
+    await pick(new File(['x'], 'bad.txt', { type: 'text/plain' }));
+    expect(q('.error').textContent).toContain('not an image');
+    expect(img.getAttribute('src')).toBe('a.png');
+
+    await pick(new File(['abc'], 'pic.png', { type: 'image/png' }));
+    expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+    expect(field().value).toBe('Uploaded: pic.png');
   });
 });

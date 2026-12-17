@@ -30,6 +30,8 @@ function parseChanges(value: unknown): Changes {
   if (value.text !== undefined) out.text = str(value.text, 'changes.text');
   if (value.attrs !== undefined) out.attrs = stringMap(value.attrs, 'changes.attrs');
   if (value.style !== undefined) out.style = stringMap(value.style, 'changes.style');
+  if (value.image !== undefined && value.image !== null) out.image = str(value.image, 'changes.image');
+  else if (value.image === null) out.image = null;
   for (const key of ['removed', 'blockClick'] as const) {
     if (value[key] === undefined) continue;
     if (typeof value[key] !== 'boolean') throw new Error(`changes.${key} must be true or false`);

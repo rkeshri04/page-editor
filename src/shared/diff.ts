@@ -1,3 +1,5 @@
+import { hide, hiddenDisplay, isHidden, setHiddenDisplay, unhide } from './hide';
+import { clearImage, imageOf, replacedAttrs, replacedStyle, setImage } from './image';
 import { isLocked, lock, lockedHref, lockedStyle, setLockedHref, unlock } from './lock';
 import type { Changes, ElementState } from './types';
 
@@ -24,12 +26,27 @@ export function snapshot(el: Element): ElementState {
       else delete style[prop];
     }
   }
+  // Our own changes (hiding, a swapped picture) are reported as they were, so they never show up as edits by hand.
+  const hiddenWas = hiddenDisplay(el);
+  if (hiddenWas !== undefined) {
+    if (hiddenWas) style.display = hiddenWas;
+    else delete style.display;
+  }
+  for (const [name, value] of replacedAttrs(el) ?? []) {
+    if (value === null) delete attrs[name];
+    else attrs[name] = value;
+  }
+  for (const [prop, value] of Object.entries(replacedStyle(el) ?? {})) {
+    if (value) style[prop] = value;
+    else delete style[prop];
+  }
   return {
     text: el.children.length === 0 ? (el.textContent ?? '') : null,
     attrs,
     style,
-    removed: false,
+    removed: isHidden(el),
     blockClick: isLocked(el),
+    image: imageOf(el),
   };
 }
 
@@ -53,8 +70,9 @@ export function diff(before: ElementState, after: ElementState): Changes {
   if (attrs) changes.attrs = attrs;
   const style = diffMap(before.style, after.style);
   if (style) changes.style = style;
-  if (after.removed && !before.removed) changes.removed = true;
+  if (after.removed !== before.removed) changes.removed = after.removed;
   if (after.blockClick !== before.blockClick) changes.blockClick = after.blockClick;
+  if (after.image !== before.image) changes.image = after.image;
   return changes;
 }
 
@@ -66,12 +84,8 @@ function syncValue(el: Element, value: string | null): void {
   }
 }
 
-/** Apply saved changes to an element. Removal wins over everything else. */
+/** Apply saved changes to an element. Hiding goes last, so the other changes are in place whenever it is shown again. */
 export function apply(el: Element, changes: Changes): void {
-  if (changes.removed) {
-    el.remove();
-    return;
-  }
   if (changes.text !== undefined && el.textContent !== changes.text) {
     el.textContent = changes.text;
     if (el instanceof HTMLTextAreaElement) el.value = changes.text;
@@ -84,9 +98,14 @@ export function apply(el: Element, changes: Changes): void {
   }
   const inline = (el as HTMLElement).style;
   for (const [prop, value] of Object.entries(changes.style ?? {})) {
-    if (value === null) inline.removeProperty(prop);
+    if (prop === 'display' && isHidden(el)) setHiddenDisplay(el, value);
+    else if (value === null) inline.removeProperty(prop);
     else if (inline.getPropertyValue(prop) !== value) inline.setProperty(prop, value);
   }
+  if (typeof changes.image === 'string') setImage(el, changes.image);
+  else if (changes.image === null) clearImage(el);
+  if (changes.removed) hide(el);
+  else if (changes.removed === false) unhide(el);
   if (changes.blockClick) lock(el);
   else if (changes.blockClick === false) unlock(el);
 }

@@ -1,6 +1,6 @@
 import { api } from '../shared/browser';
 import { sendToBackground, sendToTab } from '../shared/messages';
-import type { Scope } from '../shared/types';
+import type { Edit, Scope } from '../shared/types';
 import { describeScope, groupEdits, isMissing, summarizeChanges, type Group } from './summary';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -9,6 +9,7 @@ const pick = $<HTMLButtonElement>('pick');
 const list = $<HTMLUListElement>('list');
 const empty = $('empty');
 const clearSite = $<HTMLButtonElement>('clear-site');
+const site = $('site');
 const clearAll = $<HTMLButtonElement>('clear-all');
 
 let tabId: number | undefined;
@@ -35,8 +36,9 @@ async function connectToPage(): Promise<void> {
     pageUrl = url;
     origin = new URL(url).origin;
     pick.disabled = false;
+    site.hidden = false;
   } catch {
-    status.textContent = 'Not available on this page. Try reloading it.';
+    status.textContent = 'Inspect Saver can’t run on this page. If this is on a regular website, try reloading the page.';
   }
 }
 
@@ -55,10 +57,21 @@ const SCOPES: [Scope, string][] = [
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-/** Apply a change to every saved edit of an element, then reload the list. */
-async function changeAll(group: Group, patch: { enabled?: boolean; scope?: Scope }): Promise<void> {
-  await Promise.all(group.edits.map((e) => sendToBackground({ type: 'edit-update', origin: e.origin, id: e.id, patch })));
+/** Apply a change to some saved edits, then reload the list. */
+async function changeEdits(edits: Edit[], patch: { enabled?: boolean; scope?: Scope }): Promise<void> {
+  await Promise.all(edits.map((e) => sendToBackground({ type: 'edit-update', origin: e.origin, id: e.id, patch })));
   await refresh();
+}
+
+/** An on/off switch for a set of records. */
+function makeSwitch(edits: Edit[], title: string): HTMLInputElement {
+  const toggle = el('input');
+  toggle.type = 'checkbox';
+  toggle.className = 'switch';
+  toggle.checked = edits.some((e) => e.enabled);
+  toggle.title = title;
+  toggle.addEventListener('change', () => changeEdits(edits, { enabled: toggle.checked }));
+  return toggle;
 }
 
 function renderGroup(group: Group, missing: boolean): HTMLLIElement {
@@ -70,17 +83,27 @@ function renderGroup(group: Group, missing: boolean): HTMLLIElement {
   li.append(title, el('div', 'meta', `${summarizeChanges(group.changes)} · ${DATE.format(group.updatedAt)}`));
   if (missing) li.append(el('div', 'missing', 'Target not found on this page. The site may have changed.'));
 
+  // Hiding is saved apart from the other changes. With both, each gets a labelled switch; with one, it sits in the row.
   const row = el('div', 'row');
-  const toggle = el('input');
-  toggle.type = 'checkbox';
-  toggle.className = 'switch';
-  toggle.checked = group.enabled;
-  toggle.title = group.enabled ? 'On: applied on page load' : 'Off: not applied';
-  toggle.addEventListener('change', () => changeAll(group, { enabled: toggle.checked }));
+  const kinds = [
+    { label: 'Changes', edits: group.otherEdits },
+    { label: 'Hidden', edits: group.hideEdits },
+  ].filter((kind) => kind.edits.length);
+  if (kinds.length > 1) {
+    const toggles = el('div', 'toggles');
+    for (const { label, edits } of kinds) {
+      const wrap = el('label', 'toggle');
+      wrap.append(makeSwitch(edits, `${label}: on applies on page load`), label);
+      toggles.append(wrap);
+    }
+    li.append(toggles);
+  } else {
+    row.append(makeSwitch(group.edits, group.enabled ? 'On: applied on page load' : 'Off: not applied'));
+  }
 
   const scope = el('select', 'grow');
   for (const [value, label] of SCOPES) scope.append(new Option(label, value, false, value === group.scope));
-  scope.addEventListener('change', () => changeAll(group, { scope: scope.value as Scope }));
+  scope.addEventListener('change', () => changeEdits(group.edits, { scope: scope.value as Scope }));
 
   const editButton = el('button', '', 'Edit');
   editButton.disabled = missing;
@@ -96,13 +119,13 @@ function renderGroup(group: Group, missing: boolean): HTMLLIElement {
     }
   });
 
-  const remove = el('button', 'danger', 'Delete');
+  const remove = el('button', 'ghost danger', 'Delete');
   remove.addEventListener('click', async () => {
     await Promise.all(group.edits.map((e) => sendToBackground({ type: 'edit-remove', origin: e.origin, id: e.id })));
     await refresh();
   });
 
-  row.append(toggle, scope, editButton, remove);
+  row.append(scope, editButton, remove);
   li.append(row);
   return li;
 }
@@ -146,16 +169,16 @@ function confirmable(button: HTMLButtonElement, label: string, action: () => Pro
       return;
     }
     button.dataset.armed = '1';
-    button.textContent = 'Click again to confirm';
+    button.textContent = 'Confirm?';
     timer = window.setTimeout(reset, 3000);
   });
 }
 
-confirmable(clearSite, 'Clear all for this site', async () => {
+confirmable(clearSite, 'Clear site', async () => {
   if (origin) await sendToBackground({ type: 'edits-clear', origin });
   await refresh();
 });
-confirmable(clearAll, 'Clear all sites', async () => {
+confirmable(clearAll, 'Clear all', async () => {
   await sendToBackground({ type: 'edits-clear' });
   await refresh();
 });

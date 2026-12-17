@@ -5,8 +5,13 @@ import { createStore } from '../shared/storage';
 const store = createStore(api.storage.local);
 
 // Message router and the only place that touches storage.
-onMessage((message) => {
+const COLOR_ICONS = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icons/icon-${size}.png`]));
+
+onMessage((message, sender) => {
   switch (message.type) {
+    case 'page-active':
+      if (sender.tab?.id === undefined) return undefined;
+      return api.action.setIcon({ tabId: sender.tab.id, path: COLOR_ICONS }).then(() => ({ ok: true as const }));
     case 'ping':
       return { type: 'pong', from: 'background', echo: message.from };
     case 'edits-for-url':

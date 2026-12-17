@@ -3,7 +3,7 @@ import { createEdit, createStore, type StorageArea } from './storage';
 import { parseImport, serializeEdits } from './transfer';
 
 const make = (url: string, over: Partial<Parameters<typeof createEdit>[0]> = {}) =>
-  createEdit({ url, selector: 'h1', changes: { text: 'hi', attrs: { class: null }, style: { color: 'red' }, blockClick: true }, tag: 'h1', fallbacks: ['//h1'], ...over });
+  createEdit({ url, selector: 'h1', changes: { text: 'hi', attrs: { class: null }, style: { color: 'red' }, blockClick: true, image: 'a.png' }, tag: 'h1', fallbacks: ['//h1'], ...over });
 
 function memoryArea(): StorageArea {
   const data: Record<string, unknown> = {};
@@ -54,6 +54,11 @@ describe('export / import', () => {
     bad.edits[0].origin = 'https://a.com';
     bad.edits[0].changes.attrs = { a: 5 };
     expect(() => parseImport(JSON.stringify(bad))).toThrow('changes.attrs has a bad value');
+  });
+
+  it('keeps an image reset (null)', () => {
+    const e = make('https://a.com/', { changes: { image: null } });
+    expect(parseImport(serializeEdits([e]))[0]!.changes).toEqual({ image: null });
   });
 
   it('drops unknown fields', () => {

@@ -1,3 +1,4 @@
+import { splitChanges } from '../shared/changes';
 import { generateAnchors, generateSelector, generateXPath } from '../shared/selector';
 import { sendToBackground } from '../shared/messages';
 import { createEdit } from '../shared/storage';
@@ -7,13 +8,28 @@ import { createUi } from './ui';
 
 let active = false;
 
+export interface SessionHooks {
+  /** A session is starting: stop anything that re-applies saved edits, so it can't fight the preview. */
+  onStart(): void;
+  /** The session is over (saved or cancelled): load the saved edits again. */
+  onEnd(): void;
+}
+
+/** An element that already has saved edits: its stored selector is reused, since the page now shows it edited. */
+export interface KnownElement {
+  element: Element;
+  selector: string;
+  fallbacks: string[];
+}
+
 /**
- * One pick-and-edit session: pick an element (or start on `initial`), edit it in the panel, save or cancel.
+ * One pick-and-edit session: pick an element (or start on `known`), edit it in the panel, save or cancel.
  * Ignored if one is already running.
  */
-export function startPickSession(doc: Document, initial?: Element): void {
+export function startPickSession(doc: Document, hooks: SessionHooks, known?: KnownElement): void {
   if (active) return;
   active = true;
+  hooks.onStart();
 
   const win = doc.defaultView!;
   const ui = createUi(doc);
@@ -33,6 +49,7 @@ export function startPickSession(doc: Document, initial?: Element): void {
     win.removeEventListener('keydown', onEscape, true);
     ui.destroy();
     active = false;
+    hooks.onEnd();
   }
 
   function cancel() {
@@ -40,10 +57,10 @@ export function startPickSession(doc: Document, initial?: Element): void {
     finish();
   }
 
-  function edit(target: Element) {
-    // The selector must be generated before any change touches the element.
-    const selector = generateSelector(target);
-    const anchors = generateAnchors(target);
+  function edit(target: Element, saved?: KnownElement) {
+    // These must be generated before any change touches the element.
+    const selector = saved?.selector ?? generateSelector(target);
+    const anchors = saved ? [] : generateAnchors(target);
     const absolute = generateXPath(target);
     editor = openEditor(ui, target, {
       onCancel: cancel,
@@ -53,11 +70,13 @@ export function startPickSession(doc: Document, initial?: Element): void {
         edit(next);
       },
       async onSave(changes) {
-        // An anchor built on something this edit changes would stop matching once the edit is applied.
-        const changed = new Set([...Object.keys(changes.attrs ?? {}), ...(changes.text !== undefined ? ['text'] : [])]);
-        const fallbacks = [...anchors.filter((a) => !a.uses.some((u) => changed.has(u))).map((a) => a.xpath), absolute];
-        await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes, tag: target.tagName.toLowerCase() }) });
-        if (changes.removed) target.remove();
+        // Hiding is saved apart from the other changes, so each can be switched off alone.
+        for (const record of splitChanges(changes)) {
+          // An anchor built on something this edit changes would stop matching once the edit is applied.
+          const changed = new Set([...Object.keys(record.attrs ?? {}), ...(record.text !== undefined ? ['text'] : [])]);
+          const fallbacks = saved?.fallbacks ?? [...anchors.filter((a) => !a.uses.some((u) => changed.has(u))).map((a) => a.xpath), absolute];
+          await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes: record, tag: target.tagName.toLowerCase() }) });
+        }
         editor?.destroy();
         editor = null;
         ui.highlight(null);
@@ -68,9 +87,9 @@ export function startPickSession(doc: Document, initial?: Element): void {
     });
   }
 
-  if (initial) {
+  if (known) {
     win.addEventListener('keydown', onEscape, true);
-    edit(initial);
+    edit(known.element, known);
     return;
   }
   stopPicker = startPicker(ui, doc, {

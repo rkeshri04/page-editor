@@ -1,3 +1,4 @@
+import { isHideOnly } from './changes';
 import { matchesScope } from './scope';
 import type { Changes, Edit, Scope } from './types';
 
@@ -65,9 +66,21 @@ export function createStore(area: StorageArea) {
   };
 
   return {
+    /**
+     * Save an edit. It replaces what it supersedes for the same element, so the element keeps one clear state:
+     *  - the hide state is one yes/no, so a new hide-or-show replaces every earlier one (showing needs no record at all);
+     *  - other changes replace only the ones switched off. That edit was made on the page as it looks without them,
+     *    so keeping them would bring them back mixed in when the element is switched on.
+     */
     add: (edit: Edit) =>
       mutate((db) => {
-        (db[edit.origin] ??= []).push(edit);
+        const hideKind = isHideOnly(edit.changes);
+        const kept = (db[edit.origin] ?? []).filter(
+          (e) => e.selector !== edit.selector || isHideOnly(e.changes) !== hideKind || (!hideKind && e.enabled),
+        );
+        const next = hideKind && edit.changes.removed === false ? kept : [...kept, edit];
+        if (next.length) db[edit.origin] = next;
+        else delete db[edit.origin];
       }),
 
     async listByOrigin(origin: string): Promise<Edit[]> {

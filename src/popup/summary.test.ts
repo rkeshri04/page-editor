@@ -24,7 +24,7 @@ describe('summarizeChanges', () => {
     expect(summarizeChanges({ text: 'x', blockClick: true })).toBe('Text, click disabled');
   });
   it('reports removal and empty edits', () => {
-    expect(summarizeChanges({ removed: true, text: 'x' })).toBe('Removed');
+    expect(summarizeChanges({ removed: true, text: 'x' })).toBe('Hidden, text');
     expect(summarizeChanges({})).toBe('No changes');
   });
 });
@@ -81,5 +81,38 @@ describe('isMissing', () => {
     expect(isMissing(group(), 'https://s.com/', none, none)).toBe(false);
     expect(isMissing(group({ enabled: false }), 'https://s.com/', new Set(['a']), none)).toBe(false);
     expect(isMissing(group({ scope: 'path', path: '/x' }), 'https://s.com/', new Set(['a']), none)).toBe(false);
+  });
+});
+
+describe('groupEdits with switched-off edits', () => {
+  it('describes only the edits that are on', () => {
+    const [group] = groupEdits([
+      edit({ id: 'old', changes: { removed: true }, enabled: false, createdAt: 1 }),
+      edit({ id: 'new', changes: { style: { color: 'red' } }, createdAt: 2 }),
+    ]);
+    expect(group!.changes).toEqual({ style: { color: 'red' } });
+    expect(group!.enabled).toBe(true);
+  });
+
+  it('describes everything when all are off', () => {
+    const [group] = groupEdits([edit({ changes: { removed: true }, enabled: false })]);
+    expect(group!.changes.removed).toBe(true);
+    expect(group!.enabled).toBe(false);
+  });
+});
+
+describe('groupEdits kinds', () => {
+  it('separates the records that only hide from the others', () => {
+    const [group] = groupEdits([
+      edit({ id: 'h', changes: { removed: true }, createdAt: 1 }),
+      edit({ id: 'c', changes: { style: { color: 'red' } }, createdAt: 2 }),
+    ]);
+    expect(group!.hideEdits.map((e) => e.id)).toEqual(['h']);
+    expect(group!.otherEdits.map((e) => e.id)).toEqual(['c']);
+    expect(group!.changes).toEqual({ removed: true, style: { color: 'red' } });
+  });
+
+  it('describes an image change', () => {
+    expect(summarizeChanges({ image: 'a.png' })).toBe('Image');
   });
 });

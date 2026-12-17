@@ -1,5 +1,6 @@
 import { apply, diff, snapshot } from '../shared/diff';
 import type { Changes, ElementState } from '../shared/types';
+import { detectMedia, findPictures, readImageFile, type MediaSource } from './media';
 import { describe, type Ui } from './ui';
 
 export interface EditorHandlers {
@@ -19,11 +20,11 @@ export interface Editor {
 
 /** Elements with no text content to edit. */
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-const SRC_TAGS = new Set(['img', 'source']);
 const ATTR_NAME = /^[^\s"'<>/=]+$/;
 const STYLE_NAME = /^(--[\w-]+|[a-z][a-z-]*)$/;
 
 type Props = Record<string, string>;
+
 
 /** Create an element, assign DOM properties, append children. */
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -67,28 +68,84 @@ function pairList(title: string, initial: Props, options: { keepEmpty: boolean; 
       }
       return out;
     },
-    setDisabled(disabled: boolean) {
-      for (const control of Array.from(section.querySelectorAll('input, button'))) (control as HTMLButtonElement).disabled = disabled;
-    },
   };
 }
 
 /**
+ * The picture field: a thumbnail, an address box and an upload button. `onChange` runs after the address is
+ * committed (Enter, leaving the box, or a finished upload). `value()` is the new address, or null when unchanged.
+ */
+function mediaField(source: MediaSource, onChange: () => void) {
+  const thumb = el('img', { className: 'thumb', hidden: true, alt: '' });
+  thumb.addEventListener('load', () => (thumb.hidden = false));
+  thumb.addEventListener('error', () => (thumb.hidden = true));
+  const showThumb = (url: string) => {
+    thumb.hidden = true;
+    if (url) thumb.src = url;
+  };
+  showThumb(source.current);
+
+  const input = el('input', { type: 'text', value: source.current, placeholder: 'Link to a new image' });
+  const upload = el('button', { type: 'button', textContent: 'Upload image…' });
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
+  const error = el('div', { className: 'error', hidden: true });
+  let current = source.current;
+
+  function set(next: string, shown = next) {
+    current = next;
+    input.value = shown;
+    showThumb(next);
+    onChange();
+  }
+
+  input.addEventListener('change', () => set(input.value.trim()));
+  upload.addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    const picked = file.files?.[0];
+    file.value = '';
+    if (!picked) return;
+    error.hidden = true;
+    try {
+      set(await readImageFile(picked), `Uploaded: ${picked.name}`);
+    } catch (err) {
+      error.textContent = err instanceof Error ? err.message : String(err);
+      error.hidden = false;
+    }
+  });
+
+  const section = el('div', {}, el('h4', { textContent: source.label }), el('div', { className: 'row media' }, thumb, input), upload, file, error);
+  return {
+    section,
+    value: () => (current && current !== source.current ? current : null),
+  };
+}
+
+/** Buttons that move the editor to a picture next to the picked element. */
+function pictureLinks(candidates: Element[], onPick: (el: Element) => void): HTMLElement {
+  const buttons = candidates.map((candidate) => {
+    const button = el('button', { type: 'button', textContent: describe(candidate) });
+    button.addEventListener('click', () => onPick(candidate));
+    return button;
+  });
+  return el('div', {}, el('h4', { textContent: 'Pictures here' }), el('div', { className: 'picks' }, ...buttons));
+}
+
+/**
  * The editor panel. Edits preview live on the page; `revert` undoes them. Save passes the diff against
- * the element's state when the panel opened. "Remove" hides the element while previewing and wins over other fields.
+ * the element's state when the panel opened. Hiding is a change like the others (the element stays in the page).
  */
 export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): Editor {
   const baseline = snapshot(target);
-  const style = (target as HTMLElement).style;
   const canEditText = baseline.text !== null && !VOID.has(target.tagName.toLowerCase());
-  /** The `style` attribute as it was before the removal preview hid the element. */
-  let styleBeforeHide: { attr: string | null } | null = null;
 
+  const media = detectMedia(target);
+  const mediaInput = media && mediaField(media, update);
+  const nearby = media ? [] : findPictures(target);
   const textarea = el('textarea', { value: baseline.text ?? '' });
   const attrs = pairList('Attributes', baseline.attrs, { keepEmpty: true, normalize: (n) => (n !== 'style' && ATTR_NAME.test(n) ? n : null) }, update);
   const styles = pairList('Inline styles', baseline.style, { keepEmpty: false, normalize: (n) => (STYLE_NAME.test(n.toLowerCase()) ? (n.startsWith('--') ? n : n.toLowerCase()) : null) }, update);
   const lockBox = el('input', { type: 'checkbox', checked: baseline.blockClick });
-  const removeBox = el('input', { type: 'checkbox' });
+  const removeBox = el('input', { type: 'checkbox', checked: baseline.removed });
   const error = el('div', { className: 'error', hidden: true });
   const hint = el('div', { className: 'muted', textContent: 'Applies to the whole site. No changes yet.' });
   const save = el('button', { type: 'button', className: 'primary', textContent: 'Save', disabled: true });
@@ -102,9 +159,9 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const head = el('div', { className: 'head' }, el('b', { textContent: 'Inspect Saver' }), parent, child);
   const body = el('div', { className: 'body' },
     el('div', { className: 'target', textContent: describe(target) }),
-    textSection, attrs.section, styles.section,
+    ...(mediaInput ? [mediaInput.section] : nearby.length ? [pictureLinks(nearby, handlers.onRetarget)] : []), textSection, attrs.section, styles.section,
     el('label', { className: 'remove', title: 'Clicking does nothing. Links show javascript:void(0) on hover. Looks stay the same.' }, lockBox, 'Disable click / link'),
-    el('label', { className: 'remove' }, removeBox, 'Remove this element'),
+    el('label', { className: 'remove', title: 'The element stays in the page but is not shown. Switch it back on from the popup.' }, removeBox, 'Hide this element'),
     error, hint,
     el('div', { className: 'foot' }, cancel, save),
   );
@@ -112,29 +169,27 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
 
   /** The state the form describes, applied on top of what the element currently is. */
   function readForm(current: ElementState): ElementState {
-    const formAttrs = attrs.read();
-    // A `srcset` overrides `src`, so a new image address only shows once the old `srcset` is gone.
-    if (SRC_TAGS.has(target.tagName.toLowerCase()) && formAttrs.src !== baseline.attrs.src && formAttrs.srcset === baseline.attrs.srcset) {
-      delete formAttrs.srcset;
-      delete formAttrs.sizes;
-    }
-    return { text: canEditText ? textarea.value : current.text, attrs: formAttrs, style: styles.read(), removed: false, blockClick: lockBox.checked };
+    return {
+      text: canEditText ? textarea.value : current.text,
+      attrs: attrs.read(),
+      style: styles.read(),
+      removed: removeBox.checked,
+      blockClick: lockBox.checked,
+      image: mediaInput?.value() ?? current.image,
+    };
   }
 
   /** The changes made so far, or null when nothing differs from the start. */
   function changes(): Changes | null {
-    if (removeBox.checked) return { removed: true };
     const result = diff(baseline, snapshot(target));
     return Object.keys(result).length ? result : null;
   }
 
   function update() {
-    if (!removeBox.checked) {
-      try {
-        apply(target, diff(snapshot(target), readForm(snapshot(target))));
-      } catch {
-        // A half-typed attribute name can be invalid; the next keystroke fixes it.
-      }
+    try {
+      apply(target, diff(snapshot(target), readForm(snapshot(target))));
+    } catch {
+      // A half-typed attribute name can be invalid; the next keystroke fixes it.
     }
     const has = changes() !== null;
     save.disabled = !has;
@@ -142,24 +197,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
     ui.highlight(target);
   }
 
-  const setHidden = (hidden: boolean) => {
-    if (hidden && !styleBeforeHide) {
-      styleBeforeHide = { attr: target.getAttribute('style') };
-      style.setProperty('visibility', 'hidden', 'important');
-    } else if (!hidden && styleBeforeHide) {
-      if (styleBeforeHide.attr === null) target.removeAttribute('style');
-      else target.setAttribute('style', styleBeforeHide.attr);
-      styleBeforeHide = null;
-    }
-  };
-
-  removeBox.addEventListener('change', () => {
-    setHidden(removeBox.checked);
-    textarea.disabled = lockBox.disabled = removeBox.checked;
-    attrs.setDisabled(removeBox.checked);
-    styles.setDisabled(removeBox.checked);
-    update();
-  });
+  removeBox.addEventListener('change', update);
   textarea.addEventListener('input', update);
   lockBox.addEventListener('change', update);
   parent.addEventListener('click', () => target.parentElement && handlers.onRetarget(target.parentElement));
@@ -185,7 +223,6 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
 
   return {
     revert() {
-      setHidden(false);
       apply(target, diff(snapshot(target), baseline));
     },
     destroy() {

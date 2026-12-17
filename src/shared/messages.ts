@@ -6,6 +6,7 @@ import type { Edit } from './types';
 export type Message =
   | { type: 'ping'; from: Sender }
   | { type: 'content-ping' }
+  | { type: 'page-active' }
   | { type: 'start-pick' }
   | { type: 'start-edit'; selector: string; fallbacks: string[] }
   | { type: 'edits-status' }
@@ -23,6 +24,8 @@ export type Sender = 'popup' | 'content';
 /** Response for each message type, keyed by `type`. */
 export interface Responses {
   ping: { type: 'pong'; from: 'background'; echo: Sender };
+  /** Content script → background: this tab can be edited, so show the colored toolbar icon. */
+  'page-active': { ok: true };
   'content-ping': { type: 'pong'; from: 'content'; url: string };
   /** Popup → content script: begin pick mode on the page. */
   'start-pick': { ok: true };
@@ -63,9 +66,9 @@ type Reply = Responses[Message['type']];
  * Register a handler. Return a response (or a promise of one), or undefined to ignore the message.
  * Uses sendResponse + `return true`, the one pattern that works in both Chrome and Firefox.
  */
-export function onMessage(handler: (message: Message) => Reply | Promise<Reply> | undefined): void {
-  api.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    const response = handler(message);
+export function onMessage(handler: (message: Message, sender: chrome.runtime.MessageSender) => Reply | Promise<Reply> | undefined): void {
+  api.runtime.onMessage.addListener((message: Message, sender, sendResponse) => {
+    const response = handler(message, sender);
     if (response === undefined) return false;
     void Promise.resolve(response).then(sendResponse);
     return true;

@@ -32,6 +32,36 @@ describe('store', () => {
     expect(await store.listByOrigin('https://none.com')).toEqual([]);
   });
 
+  it('drops switched-off edits of the same element when a new one is saved', async () => {
+    const store = createStore(memoryArea());
+    const off = { ...edit('https://a.com/'), enabled: false };
+    const other = { ...createEdit({ url: 'https://a.com/', selector: 'p', changes: {} }), enabled: false };
+    const on = edit('https://a.com/');
+    const fresh = edit('https://a.com/');
+    await Promise.all([off, other, on].map((e) => store.add(e)));
+    await store.add(fresh);
+    expect((await store.listByOrigin('https://a.com')).map((e) => e.id).sort()).toEqual([other.id, on.id, fresh.id].sort());
+  });
+
+  it('a new hide replaces earlier hides, and showing again leaves no record', async () => {
+    const store = createStore(memoryArea());
+    const hide = () => createEdit({ url: 'https://a.com/', selector: 'h1', changes: { removed: true } });
+    const colour = createEdit({ url: 'https://a.com/', selector: 'h1', changes: { style: { color: 'red' } } });
+    const first = hide();
+    await store.add(colour);
+    await store.add(first);
+    await store.update(first.origin, first.id, { enabled: false });
+    const second = hide();
+    await store.add(second);
+    expect((await store.listByOrigin('https://a.com')).map((e) => e.id)).toEqual([colour.id, second.id]);
+
+    await store.add(createEdit({ url: 'https://a.com/', selector: 'h1', changes: { removed: false } }));
+    expect((await store.listByOrigin('https://a.com')).map((e) => e.id)).toEqual([colour.id]);
+    await store.remove(colour.origin, colour.id);
+    await store.add(createEdit({ url: 'https://a.com/', selector: 'h1', changes: { removed: false } }));
+    expect(await store.listAll()).toEqual([]);
+  });
+
   it('lists edits for a url by scope, optionally enabled only', async () => {
     const store = createStore(memoryArea());
     const site = edit('https://s.com/page?a=1', 'site');

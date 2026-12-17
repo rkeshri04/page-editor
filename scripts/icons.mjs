@@ -25,7 +25,7 @@ function chunk(type, data) {
 }
 
 /** Coverage (0..1) of the shapes at a point, in a 0..1 square. */
-function sample(x, y) {
+function sample(x, y, gray) {
   const inRoundRect = (x0, y0, x1, y1, r) => {
     if (x < x0 || x > x1 || y < y0 || y > y1) return false;
     const cx = Math.min(Math.max(x, x0 + r), x1 - r);
@@ -35,10 +35,12 @@ function sample(x, y) {
   if (!inRoundRect(0, 0, 1, 1, 0.22)) return null;
   const frame = inRoundRect(0.22, 0.22, 0.78, 0.78, 0.08) && !inRoundRect(0.32, 0.32, 0.68, 0.68, 0.03);
   const dot = (x - 0.5) ** 2 + (y - 0.5) ** 2 <= 0.11 ** 2;
-  return frame || dot ? [255, 255, 255] : [42, 125, 225];
+  if (frame || dot) return [255, 255, 255];
+  return gray ? [150, 150, 155] : [42, 125, 225];
 }
 
-export function renderIcon(size) {
+/** `gray` draws the disabled look, shown on pages the extension can't run on. */
+export function renderIcon(size, gray = false) {
   const raw = Buffer.alloc(size * (size * 4 + 1));
   for (let py = 0; py < size; py++) {
     raw[py * (size * 4 + 1)] = 0; // filter: none
@@ -46,7 +48,7 @@ export function renderIcon(size) {
       let r = 0, g = 0, b = 0, a = 0;
       for (let sy = 0; sy < SUPERSAMPLE; sy++) {
         for (let sx = 0; sx < SUPERSAMPLE; sx++) {
-          const colour = sample((px + (sx + 0.5) / SUPERSAMPLE) / size, (py + (sy + 0.5) / SUPERSAMPLE) / size);
+          const colour = sample((px + (sx + 0.5) / SUPERSAMPLE) / size, (py + (sy + 0.5) / SUPERSAMPLE) / size, gray);
           if (!colour) continue;
           r += colour[0]; g += colour[1]; b += colour[2]; a++;
         }

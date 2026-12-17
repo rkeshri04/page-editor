@@ -3,46 +3,49 @@
   <head>
     <meta charset="utf-8" />
     <title>Inspect Saver</title>
+    <link rel="stylesheet" href="ui.css" />
     <style>
-      body { font: 13px system-ui, sans-serif; margin: 0; padding: 12px; width: 340px; color: #222; }
-      h1 { font-size: 16px; margin: 0 0 8px; }
-      h2 { font-size: 13px; margin: 12px 0 6px; }
-      button { font: inherit; padding: 4px 10px; cursor: pointer; }
-      #pick { padding: 6px 12px; margin-bottom: 4px; }
-      #status { margin: 0 0 4px; color: #b00; }
-      #origin { color: #555; margin: 0 0 6px; word-break: break-all; }
-      ul { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
-      li { border: 1px solid #e2e2e2; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+      body { width: 340px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+      #pick { width: 100%; }
+      #status { color: var(--muted); }
+      #status:empty { display: none; }
+      .site { display: flex; flex-direction: column; gap: 2px; }
+      #origin { color: var(--muted); word-break: break-all; }
+      ul { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+      li { background: var(--surface); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
       li.off .title, li.off .meta { opacity: 0.5; }
+      li button, li select { background: var(--bg); }
+      li button:hover:not(:disabled) { background: var(--surface-hover); }
+      li button.ghost { background: transparent; }
       .title { display: flex; align-items: baseline; gap: 8px; }
-      .kind { font-size: 14px; font-weight: 600; }
-      .scope-tag { font-size: 11px; color: #666; background: #f1f1f1; border-radius: 10px; padding: 1px 7px; }
-      .meta { color: #777; font-size: 11px; margin: 2px 0 8px; }
+      .kind { font-weight: 600; }
+      .scope-tag { font-size: 11px; color: var(--muted); }
+      .meta { color: var(--muted); font-size: 12px; margin-top: -6px; }
+      .missing { color: var(--danger); font-size: 12px; margin-top: -4px; }
       .row { display: flex; align-items: center; gap: 6px; }
       .row .grow { flex: 1; min-width: 0; }
-      .row select { font: inherit; padding: 3px; }
-      .switch { appearance: none; width: 30px; height: 18px; border-radius: 9px; background: #bbb; position: relative; cursor: pointer; margin: 0; flex: none; transition: background 0.15s; }
-      .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
-      .switch:checked { background: #2a7de1; }
-      .switch:checked::after { left: 14px; }
-      .empty { color: #666; margin: 4px 0; }
-      .footer { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-      .missing { color: #b00; font-size: 11px; margin: -4px 0 8px; }
-      .danger { color: #b00; }
+      .toggles { display: flex; gap: 14px; }
+      .toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+      .empty { color: var(--muted); }
+      .footer { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .footer .spacer { flex: 1; }
     </style>
   </head>
   <body>
     <h1>Inspect Saver</h1>
-    <button id="pick" type="button" disabled>Pick element</button>
+    <button id="pick" type="button" class="primary" disabled>Pick element</button>
     <p id="status"></p>
-    <h2>Saved on this site</h2>
-    <p id="origin"></p>
+    <section id="site" class="site" hidden>
+      <h2>Saved on this site</h2>
+      <p id="origin"></p>
+    </section>
     <ul id="list"></ul>
     <p id="empty" class="empty" hidden>Nothing saved here yet.</p>
     <div class="footer">
-      <button id="options" type="button">Export / import</button>
-      <button id="clear-site" type="button" class="danger" hidden>Clear all for this site</button>
-      <button id="clear-all" type="button" class="danger" hidden>Clear all sites</button>
+      <button id="options" type="button" class="ghost">Export / import</button>
+      <span class="spacer"></span>
+      <button id="clear-site" type="button" class="ghost danger" hidden>Clear site</button>
+      <button id="clear-all" type="button" class="ghost danger" hidden>Clear all</button>
     </div>
     <script src="popup.js"></script>
   </body>

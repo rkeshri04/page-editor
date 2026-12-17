@@ -3,31 +3,37 @@ import { resolveElement } from '../shared/selector';
 import type { Edit } from '../shared/types';
 
 export interface EngineOptions {
-  /** Stop watching the page this long after start. */
-  timeoutMs?: number;
-  /** Minimum gap between two passes, so a framework that fights back can't spin the CPU. */
+  /** How long after start the page is watched closely (and counts as still being searched). */
+  settleMs?: number;
+  /** Minimum gap between two passes while settling, so a framework that fights back can't spin the CPU. */
   minGapMs?: number;
+  /** Minimum gap once settled. Watching never ends: lazy loaders and late re-renders can undo an edit at any time. */
+  slowGapMs?: number;
 }
 
 export interface Engine {
+  /** Stop watching for good. */
   stop(): void;
-  /** Ids of edits whose element has been found at least once (a removed element still counts). */
+  /** Apply every edit right now. */
+  flush(): void;
+  /** Ids of edits whose element has been found at least once. */
   readonly matched: ReadonlySet<string>;
-  /** True while the page is still being watched, so an unmatched edit may yet appear. */
-  readonly running: boolean;
+  /** True while the page is young enough that an unmatched edit may yet appear. */
+  readonly searching: boolean;
 }
 
 /**
- * Apply `edits` now, then keep re-applying while the page changes (late renders, framework re-renders).
- * Applying is idempotent, so our own mutations settle after one extra pass. Stops after `timeoutMs`.
+ * Apply `edits` now, then keep re-applying while the page changes (late renders, framework re-renders, lazy loaders).
+ * Applying is idempotent, so our own mutations settle after one extra pass. After `settleMs` passes run at most
+ * once per `slowGapMs`.
  */
-export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, minGapMs = 50 }: EngineOptions = {}): Engine {
+export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, minGapMs = 50, slowGapMs = 1_000 }: EngineOptions = {}): Engine {
   const matched = new Set<string>();
-  if (!edits.length) return { stop() {}, matched, running: false };
+  if (!edits.length) return { stop() {}, flush() {}, matched, searching: false };
 
-  /** Elements already found. Reused while attached, so a later edit to the page can't move an edit to a lookalike. */
+  /** Elements already found. Reused while attached, so a later change to the page can't move an edit to a lookalike. */
   const found = new Map<string, Element>();
-  let running = true;
+  let searching = true;
   let lastRun = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -36,8 +42,6 @@ export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, 
     lastRun = Date.now();
     for (const edit of edits) {
       try {
-        // Removed elements are gone for good; there is nothing left to look up.
-        if (edit.changes.removed && matched.has(edit.id)) continue;
         let el = found.get(edit.id);
         if (!el?.isConnected) {
           el = resolveElement(doc, edit.selector, edit.fallbacks) ?? undefined;
@@ -55,26 +59,29 @@ export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, 
 
   const observer = new MutationObserver(() => {
     if (timer !== undefined) return;
-    const wait = lastRun + minGapMs - Date.now();
+    const wait = lastRun + (searching ? minGapMs : slowGapMs) - Date.now();
     if (wait <= 0) pass();
     else timer = setTimeout(pass, wait);
   });
 
-  const stop = () => {
-    running = false;
-    observer.disconnect();
-    clearTimeout(timer);
-    clearTimeout(deadline);
-  };
-  const deadline = setTimeout(stop, timeoutMs);
+  const settled = setTimeout(() => (searching = false), settleMs);
 
   pass();
   observer.observe(doc, { childList: true, subtree: true, attributes: true, characterData: true });
   return {
-    stop,
+    stop() {
+      searching = false;
+      observer.disconnect();
+      clearTimeout(timer);
+      clearTimeout(settled);
+    },
+    flush() {
+      clearTimeout(timer);
+      pass();
+    },
     matched,
-    get running() {
-      return running;
+    get searching() {
+      return searching;
     },
   };
 }

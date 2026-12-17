@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inspect Saver: picture test page</title>
+<style>
+  body { font: 14px system-ui, sans-serif; padding: 24px; display: grid; gap: 16px; justify-items: start; }
+  /* Like a CSS-in-JS site: the class carries the sizing, the logo is an inline SVG with no address. */
+  .css-diostm { width: 136px; display: block; }
+  /* A picture that only a stylesheet knows about, with !important. */
+  .hero { width: 160px; height: 60px; background: #ccd url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='60'><rect width='160' height='60' fill='steelblue'/></svg>") center / cover !important; }
+  /* An icon drawn through a mask. */
+  .mask { width: 40px; height: 40px; background: crimson; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='18'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='18'/></svg>") center / contain no-repeat; }
+</style>
+
+<h3>Inline SVG logo (class sets the size)</h3>
+<svg class="css-diostm" viewBox="0 0 136 30"><rect width="136" height="30" fill="black"/><text x="8" y="21" fill="white" font-size="16">Logo</text></svg>
+
+<h3>Background from a stylesheet, with !important</h3>
+<div class="hero"></div>
+
+<h3>Mask icon</h3>
+<div class="mask"></div>
+
+<h3>img with srcset</h3>
+<img width="80" height="40" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='orange'/></svg>" srcset="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='green'/></svg> 2x">
+
+<h3>picture with source</h3>
+<picture>
+  <source srcset="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='purple'/></svg>" type="image/svg+xml">
+  <img width="80" height="40" alt="" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='gray'/></svg>">
+</picture>
+
+<h3>A banner to hide (a script keeps trying to show it)</h3>
+<div class="banner" style="padding: 8px; background: gold;">Cookie banner</div>
+<script>setInterval(() => { document.querySelector('.banner').style.display = 'block'; }, 1000);</script>

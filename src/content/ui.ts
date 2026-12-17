@@ -48,6 +48,9 @@ export const CSS = `
   button.primary { color: #fff; background: #2563eb; border-color: #2563eb; }
   button.primary:hover:not(:disabled) { background: #1d4ed8; }
   button.primary:disabled { background: #93c5fd; border-color: #93c5fd; color: #fff; }
+  .row.media { align-items: center; }
+  .picks { display: flex; flex-wrap: wrap; gap: 4px; }
+  .thumb { width: 36px; height: 36px; flex: none; object-fit: contain; border: 1px solid #d1d5db; border-radius: 4px; background: #f3f4f6; }
   .muted { color: #6b7280; font-size: 12px; }
   .error { color: #b91c1c; font-size: 12px; }
   label.remove { display: flex; gap: 6px; align-items: center; }
@@ -90,6 +93,10 @@ export function createUi(doc: Document): Ui {
       return;
     }
     const r = target.getBoundingClientRect();
+    if (!r.width && !r.height) {
+      box.hidden = true; // a hidden element has no place to outline
+      return;
+    }
     box.style.left = `${r.left}px`;
     box.style.top = `${r.top}px`;
     box.style.width = `${r.width}px`;

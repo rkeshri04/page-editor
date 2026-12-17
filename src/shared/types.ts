@@ -6,7 +6,10 @@ export interface Changes {
   text?: string;
   attrs?: Record<string, string | null>;
   style?: Record<string, string | null>;
+  /** Hide the element (`display: none !important`, it stays in the page). `false` shows it again. */
   removed?: boolean;
+  /** Show this picture in place of the element's own (an `<img>` source, an inline SVG, a background). `null` restores the original. */
+  image?: string | null;
   /** Make the element ignore clicks (and hide its link target). `false` undoes it. */
   blockClick?: boolean;
 }
@@ -36,6 +39,9 @@ export interface ElementState {
   text: string | null;
   attrs: Record<string, string>;
   style: Record<string, string>;
+  /** Hidden by an edit. */
   removed: boolean;
   blockClick: boolean;
+  /** The picture an edit put in place of the original, or null. */
+  image: string | null;
 }

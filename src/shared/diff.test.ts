@@ -49,13 +49,28 @@ describe('diff + apply', () => {
     expect(snapshot(fresh)).toEqual(after);
   });
 
-  it('removal', () => {
+  it('hiding keeps the element in the page, and snapshot does not report the hiding as a style', () => {
     const a = make(HTML);
     const before = snapshot(a);
-    const changes = diff(before, { ...before, removed: true });
-    expect(changes).toEqual({ removed: true });
-    apply(a, changes);
-    expect(document.body.children).toHaveLength(0);
+    apply(a, { removed: true });
+    expect(a.isConnected).toBe(true);
+    expect(a.style.getPropertyValue('display')).toBe('none');
+    expect(a.style.getPropertyPriority('display')).toBe('important');
+    const after = snapshot(a);
+    expect(after.style).toEqual(before.style);
+    expect(diff(before, after)).toEqual({ removed: true });
+    apply(a, { removed: false });
+    expect(diff(before, snapshot(a))).toEqual({});
+  });
+
+  it('hiding does not stop the other changes from applying', () => {
+    const a = make(HTML);
+    apply(a, { removed: true, text: 'bye', style: { color: 'blue' } });
+    expect(a.textContent).toBe('bye');
+    expect(a.style.color).toBe('blue');
+    apply(a, { removed: false });
+    expect(a.style.color).toBe('blue');
+    expect(a.style.display).toBe('');
   });
 
   it('no changes gives an empty diff', () => {
