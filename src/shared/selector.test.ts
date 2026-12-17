@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { generateSelector, generateXPath, isHashedClass, resolveElement } from './selector';
+import { generateAnchors, generateSelector, generateXPath, isHashedClass, resolveElement } from './selector';
 
 const HTML = `
 <main>
@@ -80,5 +80,51 @@ describe('resolveElement', () => {
     const xpath = generateXPath(el);
     el.className = 'css-changed1';
     expect(resolveElement(document, 'span.css-9zz9zz', [xpath])).toBe(el);
+  });
+});
+
+describe('anchors and robustness', () => {
+  const LIST = '<ul id="nav"><li><a href="/a">A</a></li><li><a href="/b">B</a></li><li><a href="/c">C</a></li></ul>';
+
+  it('builds attribute and text anchors that each find only the element', () => {
+    document.body.innerHTML = LIST;
+    const link = document.querySelector<HTMLElement>('a[href="/b"]')!;
+    const anchors = generateAnchors(link);
+    expect(anchors).toEqual([
+      { xpath: '//a[@href="/b"]', uses: ['href'] },
+      { xpath: '//a[normalize-space(.)="B"]', uses: ['text'] },
+    ]);
+    for (const { xpath } of anchors) expect(resolveElement(document, 'nope', [xpath])).toBe(link);
+  });
+
+  it('skips anchors that are not unique or have no stable content', () => {
+    document.body.innerHTML = '<div><p>same</p><p>same</p><span></span></div>';
+    expect(generateAnchors(document.querySelectorAll('p')[0]!)).toEqual([]);
+    expect(generateAnchors(document.querySelector('span')!)).toEqual([]);
+  });
+
+  it('copes with quotes in values', () => {
+    document.body.innerHTML = `<p title='say "hi"'>x</p><p title="it's">y</p>`;
+    const [a, b] = Array.from(document.querySelectorAll('p'));
+    expect(resolveElement(document, 'x', [generateAnchors(a!)[0]!.xpath])).toBe(a);
+    expect(resolveElement(document, 'x', [generateAnchors(b!)[0]!.xpath])).toBe(b);
+  });
+
+  it('still finds the element after a sibling is added, where a position selector would not', () => {
+    document.body.innerHTML = LIST;
+    const link = document.querySelector<HTMLElement>('a[href="/c"]')!;
+    const selector = generateSelector(link);
+    const fallbacks = [...generateAnchors(link).map((a) => a.xpath), generateXPath(link)];
+    expect(selector).toContain(':nth-of-type');
+
+    document.querySelector('#nav')!.prepend(document.createElement('li'));
+    document.querySelector('#nav li')!.innerHTML = '<a href="/new">New</a>';
+    expect(document.querySelector(selector)?.getAttribute('href')).not.toBe('/c');
+    expect(resolveElement(document, selector, fallbacks)).toBe(link);
+  });
+
+  it('tries the CSS selector first when it does not depend on position', () => {
+    document.body.innerHTML = '<h1 id="a">one</h1><h2>two</h2>';
+    expect(resolveElement(document, '#a', ['//h2'])?.id).toBe('a');
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Edit } from '../shared/types';
-import { describeScope, groupEdits, kindLabel, summarizeChanges } from './summary';
+import { describeScope, groupEdits, isMissing, kindLabel, summarizeChanges } from './summary';
 
 const edit = (over: Partial<Edit>): Edit => ({
   id: Math.random().toString(),
@@ -64,5 +64,22 @@ describe('groupEdits', () => {
     expect(groups[1]!.changes).toEqual({ text: 'a', style: { color: 'blue', margin: '1px' }, blockClick: true });
     expect(groups[1]!.edits).toHaveLength(3);
     expect(groups[1]!.updatedAt).toBe(3);
+  });
+});
+
+describe('isMissing', () => {
+  const group = (over: Partial<Edit> = {}) => groupEdits([edit({ id: 'a', origin: 'https://s.com', ...over })])[0]!;
+  const none = new Set<string>();
+
+  it('flags a loaded, in-scope edit that found nothing', () => {
+    expect(isMissing(group(), 'https://s.com/', new Set(['a']), none)).toBe(true);
+  });
+  it('is false when matched', () => {
+    expect(isMissing(group(), 'https://s.com/', new Set(['a']), new Set(['a']))).toBe(false);
+  });
+  it('ignores edits the page did not load, disabled ones and other paths', () => {
+    expect(isMissing(group(), 'https://s.com/', none, none)).toBe(false);
+    expect(isMissing(group({ enabled: false }), 'https://s.com/', new Set(['a']), none)).toBe(false);
+    expect(isMissing(group({ scope: 'path', path: '/x' }), 'https://s.com/', new Set(['a']), none)).toBe(false);
   });
 });

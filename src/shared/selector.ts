@@ -95,6 +95,63 @@ export function generateXPath(el: Element): string {
   return `/${parts.join('/')}`;
 }
 
+/** An XPath that finds the element by content instead of position. `uses` names what it relies on: "text" or attribute names. */
+export interface Anchor {
+  xpath: string;
+  uses: string[];
+}
+
+/** Attributes that identify an element and rarely change, most telling first. */
+const ANCHOR_ATTRS = ['name', 'href', 'src', 'alt', 'title', 'aria-label', 'role', 'type', 'placeholder', 'for'];
+const MAX_ANCHOR_VALUE = 200;
+
+/** An XPath string literal, or null when the value contains both kinds of quote. */
+function xpathLiteral(value: string): string | null {
+  if (!value.includes('"')) return `"${value}"`;
+  return value.includes("'") ? null : `'${value}'`;
+}
+
+function isUniqueXPath(el: Element, xpath: string): boolean {
+  try {
+    const result = el.ownerDocument.evaluate(xpath, el.ownerDocument, null, 7 /* ORDERED_NODE_SNAPSHOT_TYPE */, null);
+    return result.snapshotLength === 1 && result.snapshotItem(0) === el;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Position-independent XPaths for the element (tag plus attributes, or tag plus its text), each unique on the page
+ * right now. They still find the element after a sibling is added. Call this before the element is edited.
+ */
+export function generateAnchors(el: Element): Anchor[] {
+  const tag = el.tagName.toLowerCase();
+  const anchors: Anchor[] = [];
+
+  let xpath = `//${tag}`;
+  const used: string[] = [];
+  for (const name of ANCHOR_ATTRS) {
+    const value = el.getAttribute(name);
+    const literal = value && value.length <= MAX_ANCHOR_VALUE ? xpathLiteral(value) : null;
+    if (!literal) continue;
+    xpath += `[@${name}=${literal}]`;
+    used.push(name);
+    if (isUniqueXPath(el, xpath)) {
+      anchors.push({ xpath, uses: [...used] });
+      break;
+    }
+    if (used.length === 3) break;
+  }
+
+  const text = el.children.length === 0 ? (el.textContent ?? '').replace(/\s+/g, ' ').trim() : '';
+  const literal = text && text.length <= 80 ? xpathLiteral(text) : null;
+  if (literal) {
+    const byText = `//${tag}[normalize-space(.)=${literal}]`;
+    if (isUniqueXPath(el, byText)) anchors.push({ xpath: byText, uses: ['text'] });
+  }
+  return anchors;
+}
+
 function queryXPath(doc: Document, xpath: string): Element | null {
   try {
     const result = doc.evaluate(xpath, doc, null, 9 /* FIRST_ORDERED_NODE_TYPE */, null);
@@ -104,17 +161,27 @@ function queryXPath(doc: Document, xpath: string): Element | null {
   }
 }
 
-/** Find the element: CSS selector first, then each XPath fallback. Null when nothing matches. */
-export function resolveElement(doc: Document, selector: string, fallbacks: string[] = []): Element | null {
+function queryCss(doc: Document, selector: string): Element | null {
   try {
-    const found = doc.querySelector(selector);
-    if (found) return found;
+    return doc.querySelector(selector);
   } catch {
-    // Invalid selector: fall through to the fallbacks.
+    return null;
   }
-  for (const xpath of fallbacks) {
-    const found = queryXPath(doc, xpath);
-    if (found) return found;
-  }
-  return null;
+}
+
+/**
+ * Find the element. Normally the CSS selector goes first, then each XPath fallback. A selector that counts
+ * siblings (`:nth-of-type`) breaks when the page adds one, so there the fallbacks (anchors first) go first.
+ * Null when nothing matches.
+ */
+export function resolveElement(doc: Document, selector: string, fallbacks: string[] = []): Element | null {
+  const byCss = () => queryCss(doc, selector);
+  const byFallback = () => {
+    for (const xpath of fallbacks) {
+      const found = queryXPath(doc, xpath);
+      if (found) return found;
+    }
+    return null;
+  };
+  return selector.includes(':nth-of-type') ? (byFallback() ?? byCss()) : (byCss() ?? byFallback());
 }

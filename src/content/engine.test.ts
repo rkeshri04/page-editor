@@ -78,3 +78,25 @@ describe('apply engine', () => {
     expect(document.getElementById('t')!.textContent).toBe('old');
   });
 });
+
+describe('engine status', () => {
+  it('reports which edits found their element, including removed ones', () => {
+    document.body.innerHTML = '<h1 id="t">old</h1><p id="gone">x</p>';
+    const hit = edit('#t', { text: 'new' });
+    const removed = edit('#gone', { removed: true });
+    const miss = edit('#nope', { text: 'x' });
+    engine = startEngine(document, [hit, removed, miss], fast);
+    expect([...engine.matched].sort()).toEqual([hit.id, removed.id].sort());
+    expect(engine.running).toBe(true);
+    engine.stop();
+    expect(engine.running).toBe(false);
+  });
+
+  it('removes a position-selected element once, not the one that shifts into its place', async () => {
+    document.body.innerHTML = '<ul><li>a</li><li>b</li><li>c</li></ul>';
+    engine = startEngine(document, [edit('li:nth-of-type(2)', { removed: true })], fast);
+    document.body.append(document.createElement('div'));
+    await sleep(30);
+    expect(Array.from(document.querySelectorAll('li'), (li) => li.textContent)).toEqual(['a', 'c']);
+  });
+});

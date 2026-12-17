@@ -27,6 +27,7 @@
       .switch:checked::after { left: 14px; }
       .empty { color: #666; margin: 4px 0; }
       .footer { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+      .missing { color: #b00; font-size: 11px; margin: -4px 0 8px; }
       .danger { color: #b00; }
     </style>
   </head>
@@ -39,6 +40,7 @@
     <ul id="list"></ul>
     <p id="empty" class="empty" hidden>Nothing saved here yet.</p>
     <div class="footer">
+      <button id="options" type="button">Export / import</button>
       <button id="clear-site" type="button" class="danger" hidden>Clear all for this site</button>
       <button id="clear-all" type="button" class="danger" hidden>Clear all sites</button>
     </div>

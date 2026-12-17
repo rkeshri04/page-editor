@@ -3,6 +3,7 @@ import { build } from 'vite';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ICON_SIZES, renderIcon } from './icons.mjs';
 import { createManifest } from './manifest.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,6 +15,7 @@ const entries = {
   background: 'src/background/index.ts',
   content: 'src/content/index.ts',
   popup: 'src/popup/index.ts',
+  options: 'src/options/index.ts',
 };
 
 async function buildTarget(target) {
@@ -38,7 +40,10 @@ async function buildTarget(target) {
   }
 
   cpSync(resolve(root, 'src/popup/popup.html'), resolve(outDir, 'popup.html'));
-  writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(createManifest(target, version), null, 2));
+  cpSync(resolve(root, 'src/options/options.html'), resolve(outDir, 'options.html'));
+  mkdirSync(resolve(outDir, 'icons'), { recursive: true });
+  for (const size of ICON_SIZES) writeFileSync(resolve(outDir, 'icons', `icon-${size}.png`), renderIcon(size));
+  writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(createManifest(target, version, ICON_SIZES), null, 2));
 }
 
 for (const target of ['chrome', 'firefox']) await buildTarget(target);

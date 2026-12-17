@@ -19,6 +19,7 @@ export interface Editor {
 
 /** Elements with no text content to edit. */
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const SRC_TAGS = new Set(['img', 'source']);
 const ATTR_NAME = /^[^\s"'<>/=]+$/;
 const STYLE_NAME = /^(--[\w-]+|[a-z][a-z-]*)$/;
 
@@ -111,7 +112,13 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
 
   /** The state the form describes, applied on top of what the element currently is. */
   function readForm(current: ElementState): ElementState {
-    return { text: canEditText ? textarea.value : current.text, attrs: attrs.read(), style: styles.read(), removed: false, blockClick: lockBox.checked };
+    const formAttrs = attrs.read();
+    // A `srcset` overrides `src`, so a new image address only shows once the old `srcset` is gone.
+    if (SRC_TAGS.has(target.tagName.toLowerCase()) && formAttrs.src !== baseline.attrs.src && formAttrs.srcset === baseline.attrs.srcset) {
+      delete formAttrs.srcset;
+      delete formAttrs.sizes;
+    }
+    return { text: canEditText ? textarea.value : current.text, attrs: formAttrs, style: styles.read(), removed: false, blockClick: lockBox.checked };
   }
 
   /** The changes made so far, or null when nothing differs from the start. */

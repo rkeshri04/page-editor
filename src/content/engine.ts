@@ -11,6 +11,10 @@ export interface EngineOptions {
 
 export interface Engine {
   stop(): void;
+  /** Ids of edits whose element has been found at least once (a removed element still counts). */
+  readonly matched: ReadonlySet<string>;
+  /** True while the page is still being watched, so an unmatched edit may yet appear. */
+  readonly running: boolean;
 }
 
 /**
@@ -18,8 +22,12 @@ export interface Engine {
  * Applying is idempotent, so our own mutations settle after one extra pass. Stops after `timeoutMs`.
  */
 export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, minGapMs = 50 }: EngineOptions = {}): Engine {
-  if (!edits.length) return { stop() {} };
+  const matched = new Set<string>();
+  if (!edits.length) return { stop() {}, matched, running: false };
 
+  /** Elements already found. Reused while attached, so a later edit to the page can't move an edit to a lookalike. */
+  const found = new Map<string, Element>();
+  let running = true;
   let lastRun = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -28,8 +36,17 @@ export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, 
     lastRun = Date.now();
     for (const edit of edits) {
       try {
-        const el = resolveElement(doc, edit.selector, edit.fallbacks);
-        if (el) apply(el, edit.changes);
+        // Removed elements are gone for good; there is nothing left to look up.
+        if (edit.changes.removed && matched.has(edit.id)) continue;
+        let el = found.get(edit.id);
+        if (!el?.isConnected) {
+          el = resolveElement(doc, edit.selector, edit.fallbacks) ?? undefined;
+          if (el) found.set(edit.id, el);
+        }
+        if (el) {
+          matched.add(edit.id);
+          apply(el, edit.changes);
+        }
       } catch {
         // A bad edit must never break the page or the other edits.
       }
@@ -44,6 +61,7 @@ export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, 
   });
 
   const stop = () => {
+    running = false;
     observer.disconnect();
     clearTimeout(timer);
     clearTimeout(deadline);
@@ -52,5 +70,11 @@ export function startEngine(doc: Document, edits: Edit[], { timeoutMs = 20_000, 
 
   pass();
   observer.observe(doc, { childList: true, subtree: true, attributes: true, characterData: true });
-  return { stop };
+  return {
+    stop,
+    matched,
+    get running() {
+      return running;
+    },
+  };
 }

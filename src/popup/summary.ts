@@ -1,3 +1,4 @@
+import { matchesScope } from '../shared/scope';
 import type { Changes, Edit } from '../shared/types';
 
 /** One element's saved edits merged into a single entry for the list. */
@@ -99,4 +100,13 @@ export function summarizeChanges(changes: Changes): string {
 export function describeScope(edit: Pick<Edit, 'scope' | 'path' | 'search'>): string {
   if (edit.scope === 'site') return 'Whole site';
   return edit.scope === 'path' ? `${edit.path} only` : `${edit.path}${edit.search} only`;
+}
+
+/**
+ * True when the page loaded some of the group's edits (enabled, in scope) but none found their element.
+ * `loaded` and `matched` are the edit ids the page reported. Edits saved or switched on after the page loaded are ignored.
+ */
+export function isMissing(group: Group, pageUrl: string, loaded: ReadonlySet<string>, matched: ReadonlySet<string>): boolean {
+  const relevant = group.edits.filter((e) => e.enabled && loaded.has(e.id) && matchesScope(e, pageUrl));
+  return relevant.length > 0 && !relevant.some((e) => matched.has(e.id));
 }

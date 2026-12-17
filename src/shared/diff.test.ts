@@ -78,3 +78,21 @@ describe('diff + apply', () => {
     expect(fresh.outerHTML).toBe(once);
   });
 });
+
+describe('form fields', () => {
+  it('sets the live value of an input, not just its default attribute', () => {
+    const input = make('<input value="a">') as HTMLInputElement;
+    input.value = 'typed by the user';
+    apply(input, { attrs: { value: 'saved' } });
+    expect(input.value).toBe('saved');
+    apply(input, { attrs: { value: null } });
+    expect(input.value).toBe('');
+  });
+
+  it('sets the live value of a textarea when its text changes', () => {
+    const area = make('<textarea>a</textarea>') as HTMLTextAreaElement;
+    area.value = 'typed';
+    apply(area, { text: 'saved' });
+    expect(area.value).toBe('saved');
+  });
+});

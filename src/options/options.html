@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inspect Saver: export and import</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 0 auto; padding: 24px; max-width: 520px; color: #222; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      h2 { font-size: 15px; margin: 24px 0 4px; }
+      p { margin: 4px 0 10px; color: #555; }
+      button, label.button { font: inherit; padding: 6px 12px; cursor: pointer; border: 1px solid #999; border-radius: 6px; background: #f5f5f5; display: inline-block; }
+      input[type="file"] { display: none; }
+      #message { margin-top: 16px; min-height: 1.4em; }
+      #message.error { color: #b00; }
+    </style>
+  </head>
+  <body>
+    <h1>Inspect Saver</h1>
+    <p id="count">Loading…</p>
+
+    <h2>Export</h2>
+    <p>Save every inspect element, on every site, to a JSON file.</p>
+    <button id="export" type="button" disabled>Export to file</button>
+
+    <h2>Import</h2>
+    <p>Add the edits from an export file. Edits already saved here are skipped, so importing twice is safe.</p>
+    <label class="button">Choose file to import<input id="import" type="file" accept=".json,application/json" /></label>
+
+    <p id="message" role="status"></p>
+    <script src="options.js"></script>
+  </body>
+</html>

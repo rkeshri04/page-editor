@@ -1,4 +1,4 @@
-import { generateSelector, generateXPath } from '../shared/selector';
+import { generateAnchors, generateSelector, generateXPath } from '../shared/selector';
 import { sendToBackground } from '../shared/messages';
 import { createEdit } from '../shared/storage';
 import { openEditor, type Editor } from './editor';
@@ -43,7 +43,8 @@ export function startPickSession(doc: Document, initial?: Element): void {
   function edit(target: Element) {
     // The selector must be generated before any change touches the element.
     const selector = generateSelector(target);
-    const fallbacks = [generateXPath(target)];
+    const anchors = generateAnchors(target);
+    const absolute = generateXPath(target);
     editor = openEditor(ui, target, {
       onCancel: cancel,
       onRetarget(next) {
@@ -52,6 +53,9 @@ export function startPickSession(doc: Document, initial?: Element): void {
         edit(next);
       },
       async onSave(changes) {
+        // An anchor built on something this edit changes would stop matching once the edit is applied.
+        const changed = new Set([...Object.keys(changes.attrs ?? {}), ...(changes.text !== undefined ? ['text'] : [])]);
+        const fallbacks = [...anchors.filter((a) => !a.uses.some((u) => changed.has(u))).map((a) => a.xpath), absolute];
         await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes, tag: target.tagName.toLowerCase() }) });
         if (changes.removed) target.remove();
         editor?.destroy();

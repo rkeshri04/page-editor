@@ -131,3 +131,18 @@ describe('editor', () => {
 function adds() {
   return Array.from(ui.root.querySelectorAll('button')).filter((b) => b.textContent === '+ Add');
 }
+
+describe('image source', () => {
+  it('drops srcset and sizes when src changes, since srcset would override it', () => {
+    editor.destroy();
+    document.body.innerHTML = '<img id="i" src="a.png" srcset="a2.png 2x" sizes="100vw">';
+    const img = document.getElementById('i')!;
+    editor = openEditor(ui, img, handlers);
+    const srcRow = Array.from(ui.root.querySelectorAll('.row')).find((r) => r.querySelector<HTMLInputElement>('input')!.value === 'src')!;
+    type(srcRow.querySelectorAll('input')[1]!, 'b.png');
+    expect(img.getAttribute('src')).toBe('b.png');
+    expect(img.hasAttribute('srcset')).toBe(false);
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ attrs: { src: 'b.png', srcset: null, sizes: null } });
+  });
+});

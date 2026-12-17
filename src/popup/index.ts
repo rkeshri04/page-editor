@@ -1,7 +1,7 @@
 import { api } from '../shared/browser';
 import { sendToBackground, sendToTab } from '../shared/messages';
 import type { Scope } from '../shared/types';
-import { describeScope, groupEdits, summarizeChanges, type Group } from './summary';
+import { describeScope, groupEdits, isMissing, summarizeChanges, type Group } from './summary';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = $('status');
@@ -13,6 +13,7 @@ const clearAll = $<HTMLButtonElement>('clear-all');
 
 let tabId: number | undefined;
 let origin: string | undefined;
+let pageUrl = '';
 
 pick.addEventListener('click', async () => {
   if (tabId === undefined) return;
@@ -31,6 +32,7 @@ async function connectToPage(): Promise<void> {
   try {
     const { url } = await sendToTab(tab.id, { type: 'content-ping' });
     tabId = tab.id;
+    pageUrl = url;
     origin = new URL(url).origin;
     pick.disabled = false;
   } catch {
@@ -59,13 +61,14 @@ async function changeAll(group: Group, patch: { enabled?: boolean; scope?: Scope
   await refresh();
 }
 
-function renderGroup(group: Group): HTMLLIElement {
+function renderGroup(group: Group, missing: boolean): HTMLLIElement {
   const li = el('li', group.enabled ? '' : 'off');
 
   const title = el('div', 'title');
   title.append(el('span', 'kind', group.label), el('span', 'scope-tag', describeScope(group)));
   title.title = group.selector;
   li.append(title, el('div', 'meta', `${summarizeChanges(group.changes)} · ${DATE.format(group.updatedAt)}`));
+  if (missing) li.append(el('div', 'missing', 'Target not found on this page. The site may have changed.'));
 
   const row = el('div', 'row');
   const toggle = el('input');
@@ -80,6 +83,7 @@ function renderGroup(group: Group): HTMLLIElement {
   scope.addEventListener('change', () => changeAll(group, { scope: scope.value as Scope }));
 
   const editButton = el('button', '', 'Edit');
+  editButton.disabled = missing;
   editButton.addEventListener('click', async () => {
     if (tabId === undefined) return;
     status.textContent = '';
@@ -103,12 +107,24 @@ function renderGroup(group: Group): HTMLLIElement {
   return li;
 }
 
+/** What the page loaded and matched, or null while it is still looking (or can't say). */
+async function findStatus(): Promise<{ loaded: Set<string>; matched: Set<string> } | null> {
+  if (tabId === undefined) return null;
+  try {
+    const { loaded, matched, searching } = await sendToTab(tabId, { type: 'edits-status' });
+    return searching ? null : { loaded: new Set(loaded), matched: new Set(matched) };
+  } catch {
+    return null;
+  }
+}
+
 async function refresh(): Promise<void> {
   if (!origin) return;
   $('origin').textContent = origin;
   const edits = await sendToBackground({ type: 'edits-list', origin });
   const groups = groupEdits(edits);
-  list.replaceChildren(...groups.map(renderGroup));
+  const found = await findStatus();
+  list.replaceChildren(...groups.map((g) => renderGroup(g, found !== null && isMissing(g, pageUrl, found.loaded, found.matched))));
   empty.hidden = groups.length > 0;
   clearSite.hidden = groups.length === 0;
   clearAll.hidden = false;
@@ -142,6 +158,11 @@ confirmable(clearSite, 'Clear all for this site', async () => {
 confirmable(clearAll, 'Clear all sites', async () => {
   await sendToBackground({ type: 'edits-clear' });
   await refresh();
+});
+
+$('options').addEventListener('click', () => {
+  void api.runtime.openOptionsPage();
+  window.close();
 });
 
 connectToPage()

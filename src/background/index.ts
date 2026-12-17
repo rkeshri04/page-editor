@@ -21,6 +21,10 @@ onMessage((message) => {
       return store.remove(message.origin, message.id).then(() => ({ ok: true as const }));
     case 'edits-clear':
       return (message.origin ? store.clearOrigin(message.origin) : store.clearAll()).then(() => ({ ok: true as const }));
+    case 'edits-all':
+      return store.listAll();
+    case 'edits-import':
+      return store.importEdits(message.edits);
     default:
       return undefined;
   }

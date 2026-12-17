@@ -74,6 +74,24 @@ export function createStore(area: StorageArea) {
       return (await read())[origin] ?? [];
     },
 
+    async listAll(): Promise<Edit[]> {
+      return Object.values(await read()).flat();
+    },
+
+    /** Add edits, skipping any whose id is already saved. */
+    importEdits: (edits: Edit[]) =>
+      mutate((db) => {
+        const known = new Set(Object.values(db).flatMap((list) => list.map((e) => e.id)));
+        let added = 0;
+        for (const edit of edits) {
+          if (known.has(edit.id)) continue;
+          known.add(edit.id);
+          (db[edit.origin] ??= []).push(edit);
+          added++;
+        }
+        return { added, skipped: edits.length - added };
+      }),
+
     /** Edits that apply on `url`. Pass `enabledOnly` to skip disabled ones. */
     async listForUrl(url: string, enabledOnly = false): Promise<Edit[]> {
       let origin: string;

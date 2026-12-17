@@ -8,12 +8,15 @@ export type Message =
   | { type: 'content-ping' }
   | { type: 'start-pick' }
   | { type: 'start-edit'; selector: string; fallbacks: string[] }
+  | { type: 'edits-status' }
   | { type: 'edits-for-url'; url: string }
   | { type: 'edits-list'; origin: string }
   | { type: 'edit-add'; edit: Edit }
   | { type: 'edit-update'; origin: string; id: string; patch: EditPatch }
   | { type: 'edit-remove'; origin: string; id: string }
-  | { type: 'edits-clear'; origin?: string };
+  | { type: 'edits-clear'; origin?: string }
+  | { type: 'edits-all' }
+  | { type: 'edits-import'; edits: Edit[] };
 
 export type Sender = 'popup' | 'content';
 
@@ -25,6 +28,8 @@ export interface Responses {
   'start-pick': { ok: true };
   /** Popup → content script: open the editor on a saved edit's element. `ok: false` when it is not on the page. */
   'start-edit': { ok: boolean };
+  /** Popup → content script: which edits this page loaded and which of them found their element. `searching` while the page is still being watched. */
+  'edits-status': { loaded: string[]; matched: string[]; searching: boolean };
   /** Enabled edits that apply on the page (content script). */
   'edits-for-url': Edit[];
   /** All edits saved for an origin (popup). */
@@ -34,6 +39,10 @@ export interface Responses {
   'edit-remove': { ok: true };
   /** Clears one origin, or everything when `origin` is omitted. */
   'edits-clear': { ok: true };
+  /** Every saved edit on every site (export). */
+  'edits-all': Edit[];
+  /** Merge edits in; ones whose id already exists are skipped. */
+  'edits-import': { added: number; skipped: number };
 }
 
 export type Response<M extends Message> = Responses[M['type']];

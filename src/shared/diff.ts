@@ -58,17 +58,29 @@ export function diff(before: ElementState, after: ElementState): Changes {
   return changes;
 }
 
+/** The `value` attribute only sets a form field's default; once the field has been used, the property wins. */
+function syncValue(el: Element, value: string | null): void {
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    const next = value ?? '';
+    if (el.value !== next) el.value = next;
+  }
+}
+
 /** Apply saved changes to an element. Removal wins over everything else. */
 export function apply(el: Element, changes: Changes): void {
   if (changes.removed) {
     el.remove();
     return;
   }
-  if (changes.text !== undefined && el.textContent !== changes.text) el.textContent = changes.text;
+  if (changes.text !== undefined && el.textContent !== changes.text) {
+    el.textContent = changes.text;
+    if (el instanceof HTMLTextAreaElement) el.value = changes.text;
+  }
   for (const [name, value] of Object.entries(changes.attrs ?? {})) {
     if (name === 'href' && isLocked(el)) setLockedHref(el, value);
     else if (value === null) el.removeAttribute(name);
     else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+    if (name === 'value') syncValue(el, value);
   }
   const inline = (el as HTMLElement).style;
   for (const [prop, value] of Object.entries(changes.style ?? {})) {
