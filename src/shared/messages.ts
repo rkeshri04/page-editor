@@ -10,7 +10,6 @@ export type Message =
   | { type: 'start-pick' }
   | { type: 'start-edit'; selector: string; fallbacks: string[] }
   | { type: 'edits-status' }
-  | { type: 'edits-for-url'; url: string }
   | { type: 'edits-list'; origin: string }
   | { type: 'edit-add'; edit: Edit }
   | { type: 'edit-update'; origin: string; id: string; patch: EditPatch }
@@ -33,8 +32,6 @@ export interface Responses {
   'start-edit': { ok: boolean };
   /** Popup → content script: which edits this page loaded and which of them found their element. `searching` while the page is still being watched. */
   'edits-status': { loaded: string[]; matched: string[]; searching: boolean };
-  /** Enabled edits that apply on the page (content script). */
-  'edits-for-url': Edit[];
   /** All edits saved for an origin (popup). */
   'edits-list': Edit[];
   'edit-add': { ok: true };

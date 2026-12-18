@@ -1,11 +1,40 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { detectMedia, findPictures, readImageFile } from './media';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubPseudoStyles } from '../test-helpers';
+import { detectMedia, detectPseudoMedia, findPictures, readImageFile } from './media';
 
 const first = (html: string) => {
   document.body.innerHTML = html;
   return document.body.firstElementChild!;
 };
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('detectPseudoMedia', () => {
+  it('lists each part that draws a picture, with a label saying what it is', () => {
+    stubPseudoStyles({ '::before': { content: '"\ue910"' }, '::after': { backgroundImage: 'url("arrow.svg")' } });
+    expect(detectPseudoMedia(first('<span></span>'))).toEqual([
+      { part: 'before', label: 'Before: icon glyph', current: '' },
+      { part: 'after', label: 'After: background image', current: 'arrow.svg' },
+    ]);
+  });
+
+  it('is empty when no part draws anything', () => {
+    stubPseudoStyles({});
+    expect(detectPseudoMedia(first('<span></span>'))).toEqual([]);
+  });
+
+  it('findPictures also offers an element that only has a pseudo-element picture', () => {
+    document.body.innerHTML = '<div><span class="logo"></span><p></p></div>';
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) =>
+      pseudo === '::before' && el.classList.contains('logo')
+        ? ({ display: 'inline', backgroundImage: 'none', maskImage: 'none', content: '"\ue910"', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration)
+        : pseudo ? ({ display: 'inline', backgroundImage: 'none', maskImage: 'none', content: 'none', getPropertyValue: () => '' } as unknown as CSSStyleDeclaration) : real(el),
+    );
+    expect(findPictures(document.body.firstElementChild!)).toEqual([document.querySelector('.logo')]);
+  });
+});
 
 describe('detectMedia', () => {
   it('reads the picture of each kind of element', () => {

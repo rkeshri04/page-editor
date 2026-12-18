@@ -55,6 +55,7 @@ function mergeChanges(list: Changes[]): Changes {
     if (c.text !== undefined) merged.text = c.text;
     if (c.removed !== undefined) merged.removed = c.removed;
     if (c.image !== undefined) merged.image = c.image;
+    if (c.pseudo) merged.pseudo = { ...merged.pseudo, ...c.pseudo };
     if (c.blockClick !== undefined) merged.blockClick = c.blockClick;
     if (c.attrs) merged.attrs = { ...merged.attrs, ...c.attrs };
     if (c.style) merged.style = { ...merged.style, ...c.style };
@@ -94,7 +95,7 @@ export function summarizeChanges(changes: Changes): string {
   const parts: string[] = [];
   if (changes.removed) parts.push('hidden');
   if (changes.text !== undefined) parts.push('text');
-  if (changes.image) parts.push('image');
+  if (changes.image || Object.keys(changes.pseudo ?? {}).length) parts.push('image');
   const attrs = Object.keys(changes.attrs ?? {}).length;
   if (attrs) parts.push(attrs === 1 ? '1 attribute' : `${attrs} attributes`);
   const styles = Object.keys(changes.style ?? {}).length;

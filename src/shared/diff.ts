@@ -1,5 +1,6 @@
 import { hide, hiddenDisplay, isHidden, setHiddenDisplay, unhide } from './hide';
 import { clearImage, imageOf, replacedAttrs, replacedStyle, setImage } from './image';
+import { isOwnAttr } from './marker';
 import { isLocked, lock, lockedHref, lockedStyle, setLockedHref, unlock } from './lock';
 import type { Changes, ElementState } from './types';
 
@@ -7,7 +8,7 @@ import type { Changes, ElementState } from './types';
 export function snapshot(el: Element): ElementState {
   const attrs: Record<string, string> = {};
   for (const attr of Array.from(el.attributes)) {
-    if (attr.name !== 'style') attrs[attr.name] = attr.value;
+    if (attr.name !== 'style' && !isOwnAttr(attr.name)) attrs[attr.name] = attr.value;
   }
   const style: Record<string, string> = {};
   const inline = (el as HTMLElement).style;
@@ -84,7 +85,7 @@ function syncValue(el: Element, value: string | null): void {
   }
 }
 
-/** Apply saved changes to an element. Hiding goes last, so the other changes are in place whenever it is shown again. */
+/** Apply saved changes to an element. `pseudo` pictures are not applied here: they are stylesheet rules (see `content/rules.ts`). Hiding goes last, so the other changes are in place whenever it is shown again. */
 export function apply(el: Element, changes: Changes): void {
   if (changes.text !== undefined && el.textContent !== changes.text) {
     el.textContent = changes.text;

@@ -112,6 +112,11 @@ describe('groupEdits kinds', () => {
     expect(group!.changes).toEqual({ removed: true, style: { color: 'red' } });
   });
 
+  it('counts a picture on a pseudo-element as an image', () => {
+    expect(summarizeChanges({ pseudo: { before: 'a.png' } })).toBe('Image');
+    expect(summarizeChanges({ pseudo: {} })).toBe('No changes');
+  });
+
   it('describes an image change', () => {
     expect(summarizeChanges({ image: 'a.png' })).toBe('Image');
   });

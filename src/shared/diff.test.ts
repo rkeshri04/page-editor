@@ -22,6 +22,16 @@ function roundTrip(html: string, mutate: (el: HTMLElement) => void) {
 
 const HTML = '<a id="x" class="old" href="/a" style="color: red; font-size: 12px">hello</a>';
 
+describe('own markers', () => {
+  it('snapshot leaves out attributes the extension sets', () => {
+    const el = document.createElement('img');
+    el.setAttribute('data-inspect-saver-applied', '');
+    el.setAttribute('data-inspect-saver-preview', '');
+    el.setAttribute('alt', 'x');
+    expect(snapshot(el).attrs).toEqual({ alt: 'x' });
+  });
+});
+
 describe('diff + apply', () => {
   it('text', () => {
     const { changes, fresh } = roundTrip(HTML, (el) => (el.textContent = 'bye'));

@@ -1,6 +1,9 @@
 /** How widely a saved edit applies. */
 export type Scope = 'site' | 'path' | 'url';
 
+/** The parts of an element that draw their own picture: `::before` and `::after`. */
+export type PseudoPart = 'before' | 'after';
+
 /** The changes an edit makes to one element. Every field is optional. `null` means "remove". */
 export interface Changes {
   text?: string;
@@ -10,6 +13,8 @@ export interface Changes {
   removed?: boolean;
   /** Show this picture in place of the element's own (an `<img>` source, an inline SVG, a background). `null` restores the original. */
   image?: string | null;
+  /** Show a picture in place of what a pseudo-element draws (an icon-font glyph or a background). A part that is not listed is left alone. Edits saved before this existed have none. */
+  pseudo?: Partial<Record<PseudoPart, string>>;
   /** Make the element ignore clicks (and hide its link target). `false` undoes it. */
   blockClick?: boolean;
 }

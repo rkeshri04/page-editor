@@ -11,8 +11,8 @@ let active = false;
 export interface SessionHooks {
   /** A session is starting: stop anything that re-applies saved edits, so it can't fight the preview. */
   onStart(): void;
-  /** The session is over (saved or cancelled): load the saved edits again. */
-  onEnd(): void;
+  /** The editing is over (saved or cancelled): load the saved edits again. Resolves once they are in place. */
+  onEnd(): Promise<void>;
 }
 
 /** An element that already has saved edits: its stored selector is reused, since the page now shows it edited. */
@@ -49,7 +49,7 @@ export function startPickSession(doc: Document, hooks: SessionHooks, known?: Kno
     win.removeEventListener('keydown', onEscape, true);
     ui.destroy();
     active = false;
-    hooks.onEnd();
+    void hooks.onEnd();
   }
 
   function cancel() {
@@ -77,12 +77,18 @@ export function startPickSession(doc: Document, hooks: SessionHooks, known?: Kno
           const fallbacks = saved?.fallbacks ?? [...anchors.filter((a) => !a.uses.some((u) => changed.has(u))).map((a) => a.xpath), absolute];
           await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes: record, tag: target.tagName.toLowerCase() }) });
         }
-        editor?.destroy();
+        const done = editor;
         editor = null;
+        done?.destroy();
         ui.highlight(null);
         ui.toast('Saved. It will re-apply on every reload.');
         win.removeEventListener('keydown', onEscape, true);
-        setTimeout(finish, 2600);
+        // Load the saved edits now, and only then drop the preview, so the page never shows the old picture in between.
+        void hooks.onEnd().then(() => done?.dropPreview());
+        setTimeout(() => {
+          ui.destroy();
+          active = false;
+        }, 2600);
       },
     });
   }

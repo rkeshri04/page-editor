@@ -1,6 +1,9 @@
 import { apply, diff, snapshot } from '../shared/diff';
-import type { Changes, ElementState } from '../shared/types';
-import { detectMedia, findPictures, readImageFile, type MediaSource } from './media';
+import { pictureAttributes } from '../shared/image';
+import type { Changes, ElementState, PseudoPart } from '../shared/types';
+import { blockedMessage, watchBlockedImage } from './csp';
+import { detectMedia, detectPseudoMedia, findPictures, readImageFile, type MediaSource } from './media';
+import { createPreview } from './rules';
 import { describe, type Ui } from './ui';
 
 export interface EditorHandlers {
@@ -14,8 +17,10 @@ export interface EditorHandlers {
 export interface Editor {
   /** Undo every previewed change on the page. */
   revert(): void;
-  /** Remove the panel (does not touch the page). */
+  /** Remove the panel (does not touch the page, the preview stays). */
   destroy(): void;
+  /** Take away the preview rule of pseudo-element pictures, once the saved rules show the same. */
+  dropPreview(): void;
 }
 
 /** Elements with no text content to edit. */
@@ -74,8 +79,9 @@ function pairList(title: string, initial: Props, options: { keepEmpty: boolean; 
 /**
  * The picture field: a thumbnail, an address box and an upload button. `onChange` runs after the address is
  * committed (Enter, leaving the box, or a finished upload). `value()` is the new address, or null when unchanged.
+ * If the site's security policy refuses the new address, the field says so.
  */
-function mediaField(source: MediaSource, onChange: () => void) {
+function mediaField(source: MediaSource, doc: Document, onChange: () => void) {
   const thumb = el('img', { className: 'thumb', hidden: true, alt: '' });
   thumb.addEventListener('load', () => (thumb.hidden = false));
   thumb.addEventListener('error', () => (thumb.hidden = true));
@@ -90,8 +96,17 @@ function mediaField(source: MediaSource, onChange: () => void) {
   const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
   const error = el('div', { className: 'error', hidden: true });
   let current = source.current;
+  let stopWatching = () => {};
 
   function set(next: string, shown = next) {
+    stopWatching();
+    error.hidden = true;
+    if (next && next !== source.current) {
+      stopWatching = watchBlockedImage(doc, next, () => {
+        error.textContent = blockedMessage(next);
+        error.hidden = false;
+      });
+    }
     current = next;
     input.value = shown;
     showThumb(next);
@@ -104,7 +119,6 @@ function mediaField(source: MediaSource, onChange: () => void) {
     const picked = file.files?.[0];
     file.value = '';
     if (!picked) return;
-    error.hidden = true;
     try {
       set(await readImageFile(picked), `Uploaded: ${picked.name}`);
     } catch (err) {
@@ -119,6 +133,9 @@ function mediaField(source: MediaSource, onChange: () => void) {
     value: () => (current && current !== source.current ? current : null),
   };
 }
+
+/** Shown under picture fields. The site may briefly see the picture on reload (see `early.ts`), so keep it non-private. */
+const PICTURE_NOTE = 'Tip: avoid uploading private photos. This site may be able to see the picture.';
 
 /** Buttons that move the editor to a picture next to the picked element. */
 function pictureLinks(candidates: Element[], onPick: (el: Element) => void): HTMLElement {
@@ -139,10 +156,16 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const canEditText = baseline.text !== null && !VOID.has(target.tagName.toLowerCase());
 
   const media = detectMedia(target);
-  const mediaInput = media && mediaField(media, update);
-  const nearby = media ? [] : findPictures(target);
+  const doc = target.ownerDocument;
+  const mediaInput = media && mediaField(media, doc, update);
+  const pseudoInputs = detectPseudoMedia(target).map((source) => ({ part: source.part, field: mediaField(source, doc, update) }));
+  const preview = createPreview(doc, target);
+  const nearby = media || pseudoInputs.length ? [] : findPictures(target);
   const textarea = el('textarea', { value: baseline.text ?? '' });
-  const attrs = pairList('Attributes', baseline.attrs, { keepEmpty: true, normalize: (n) => (n !== 'style' && ATTR_NAME.test(n) ? n : null) }, update);
+  // The picture field owns the attributes that hold the picture (`src`, `srcset`...); editing both ways would conflict.
+  const owned = new Set(media ? pictureAttributes(target) : []);
+  const listed = Object.fromEntries(Object.entries(baseline.attrs).filter(([name]) => !owned.has(name)));
+  const attrs = pairList('Attributes', listed, { keepEmpty: true, normalize: (n) => (n !== 'style' && !owned.has(n) && ATTR_NAME.test(n) ? n : null) }, update);
   const styles = pairList('Inline styles', baseline.style, { keepEmpty: false, normalize: (n) => (STYLE_NAME.test(n.toLowerCase()) ? (n.startsWith('--') ? n : n.toLowerCase()) : null) }, update);
   const lockBox = el('input', { type: 'checkbox', checked: baseline.blockClick });
   const removeBox = el('input', { type: 'checkbox', checked: baseline.removed });
@@ -159,7 +182,8 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const head = el('div', { className: 'head' }, el('b', { textContent: 'Inspect Saver' }), parent, child);
   const body = el('div', { className: 'body' },
     el('div', { className: 'target', textContent: describe(target) }),
-    ...(mediaInput ? [mediaInput.section] : nearby.length ? [pictureLinks(nearby, handlers.onRetarget)] : []), textSection, attrs.section, styles.section,
+    ...(mediaInput ? [mediaInput.section] : nearby.length ? [pictureLinks(nearby, handlers.onRetarget)] : []), ...pseudoInputs.map(({ field }) => field.section),
+    ...(mediaInput || pseudoInputs.length ? [el('div', { className: 'muted note', textContent: PICTURE_NOTE })] : []), textSection, attrs.section, styles.section,
     el('label', { className: 'remove', title: 'Clicking does nothing. Links show javascript:void(0) on hover. Looks stay the same.' }, lockBox, 'Disable click / link'),
     el('label', { className: 'remove', title: 'The element stays in the page but is not shown. Switch it back on from the popup.' }, removeBox, 'Hide this element'),
     error, hint,
@@ -171,7 +195,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   function readForm(current: ElementState): ElementState {
     return {
       text: canEditText ? textarea.value : current.text,
-      attrs: attrs.read(),
+      attrs: { ...attrs.read(), ...Object.fromEntries(Object.entries(current.attrs).filter(([name]) => owned.has(name))) },
       style: styles.read(),
       removed: removeBox.checked,
       blockClick: lockBox.checked,
@@ -179,9 +203,21 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
     };
   }
 
+  /** The new pictures chosen for `::before` / `::after`. */
+  function pseudoValues(): Partial<Record<PseudoPart, string>> {
+    const out: Partial<Record<PseudoPart, string>> = {};
+    for (const { part, field } of pseudoInputs) {
+      const value = field.value();
+      if (value) out[part] = value;
+    }
+    return out;
+  }
+
   /** The changes made so far, or null when nothing differs from the start. */
   function changes(): Changes | null {
     const result = diff(baseline, snapshot(target));
+    const pseudo = pseudoValues();
+    if (Object.keys(pseudo).length) result.pseudo = pseudo;
     return Object.keys(result).length ? result : null;
   }
 
@@ -191,6 +227,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
     } catch {
       // A half-typed attribute name can be invalid; the next keystroke fixes it.
     }
+    preview.show(pseudoValues());
     const has = changes() !== null;
     save.disabled = !has;
     hint.textContent = has ? 'Applies to the whole site.' : 'Applies to the whole site. No changes yet.';
@@ -224,7 +261,9 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   return {
     revert() {
       apply(target, diff(snapshot(target), baseline));
+      preview.clear();
     },
+    dropPreview: preview.clear,
     destroy() {
       panel.remove();
     },

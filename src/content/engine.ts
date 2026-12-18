@@ -1,4 +1,5 @@
 import { apply } from '../shared/diff';
+import { APPLIED_ATTR } from '../shared/marker';
 import { resolveElement } from '../shared/selector';
 import type { Edit } from '../shared/types';
 
@@ -9,6 +10,8 @@ export interface EngineOptions {
   minGapMs?: number;
   /** Minimum gap once settled. Watching never ends: lazy loaders and late re-renders can undo an edit at any time. */
   slowGapMs?: number;
+  /** How many times per second the page may undo an edit and get it back at once, before the page wins and normal gaps apply. */
+  urgentPerSecond?: number;
 }
 
 export interface Engine {
@@ -27,7 +30,7 @@ export interface Engine {
  * Applying is idempotent, so our own mutations settle after one extra pass. After `settleMs` passes run at most
  * once per `slowGapMs`.
  */
-export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, minGapMs = 50, slowGapMs = 1_000 }: EngineOptions = {}): Engine {
+export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, minGapMs = 50, slowGapMs = 1_000, urgentPerSecond = 20 }: EngineOptions = {}): Engine {
   const matched = new Set<string>();
   if (!edits.length) return { stop() {}, flush() {}, matched, searching: false };
 
@@ -36,6 +39,8 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
   let searching = true;
   let lastRun = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Urgent passes in the current one-second window. */
+  let urgent = { count: 0, since: 0 };
 
   const pass = () => {
     timer = undefined;
@@ -50,6 +55,8 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
         if (el) {
           matched.add(edit.id);
           apply(el, edit.changes);
+          // Lifts the cover that kept a swapped picture invisible (see `rules.ts`).
+          if (edit.changes.image && !el.hasAttribute(APPLIED_ATTR)) el.setAttribute(APPLIED_ATTR, '');
         }
       } catch {
         // A bad edit must never break the page or the other edits.
@@ -57,7 +64,29 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
     }
   };
 
-  const observer = new MutationObserver(() => {
+  /**
+   * True when the page touched an element we already edited (rewrote an attribute or its text, or replaced it).
+   * Observer callbacks run before the next paint, so fixing it right away means the original is never drawn.
+   * A page that fights back gets `urgentPerSecond` of these, then the normal gaps.
+   */
+  const undone = (records: MutationRecord[]): boolean => {
+    const edited = new Set(found.values());
+    const hit = Array.from(edited).some((el) => !el.isConnected) || records.some((r) => {
+      const node = r.target.nodeType === Node.ELEMENT_NODE ? (r.target as Element) : r.target.parentElement;
+      return node !== null && edited.has(node) && r.attributeName !== APPLIED_ATTR;
+    });
+    if (!hit) return false;
+    const now = Date.now();
+    if (now - urgent.since >= 1000) urgent = { count: 0, since: now };
+    return ++urgent.count <= urgentPerSecond;
+  };
+
+  const observer = new MutationObserver((records) => {
+    if (undone(records)) {
+      clearTimeout(timer);
+      pass();
+      return;
+    }
     if (timer !== undefined) return;
     const wait = lastRun + (searching ? minGapMs : slowGapMs) - Date.now();
     if (wait <= 0) pass();

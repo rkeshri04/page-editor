@@ -9,6 +9,11 @@
   .hero { width: 160px; height: 60px; background: #ccd url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='60'><rect width='160' height='60' fill='steelblue'/></svg>") center / cover !important; }
   /* An icon drawn through a mask. */
   .mask { width: 40px; height: 40px; background: crimson; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='18'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='18'/></svg>") center / contain no-repeat; }
+  /* Pictures drawn by pseudo-elements: an icon glyph (like an icon font) and a background (like an arrow). */
+  .glyph { font-size: 32px; color: seagreen; }
+  .glyph::before { content: "\2605"; }
+  .arrow { display: inline-block; padding-right: 28px; }
+  .arrow::after { content: ""; display: inline-block; width: 20px; height: 20px; margin-left: 8px; vertical-align: middle; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M2 10h14M10 4l6 6-6 6' stroke='darkorange' stroke-width='3' fill='none'/></svg>") center / contain no-repeat; }
 </style>
 
 <h3>Inline SVG logo (class sets the size)</h3>
@@ -19,6 +24,12 @@
 
 <h3>Mask icon</h3>
 <div class="mask"></div>
+
+<h3>::before icon glyph (no address at all)</h3>
+<span class="glyph"></span>
+
+<h3>::after background image</h3>
+<a class="arrow" href="#">Next</a>
 
 <h3>img with srcset</h3>
 <img width="80" height="40" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='orange'/></svg>" srcset="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='80' height='40' fill='green'/></svg> 2x">

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apply } from '../shared/diff';
+import { stubPseudoStyles } from '../test-helpers';
 import type { Changes } from '../shared/types';
 import { openEditor, type Editor } from './editor';
 import { createUi, type Ui } from './ui';
@@ -21,6 +22,7 @@ const checkbox = (label: string) =>
   Array.from(ui.root.querySelectorAll('label')).find((l) => l.textContent === label)!.querySelector('input')!;
 
 beforeEach(() => {
+  stubPseudoStyles({});
   document.body.innerHTML = '<h1 id="t" class="a" style="color: red">Hello</h1>';
   target = document.getElementById('t')!;
   ui = createUi(document);
@@ -249,5 +251,132 @@ describe('picture field', () => {
     await pick(new File(['abc'], 'pic.png', { type: 'image/png' }));
     expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
     expect(field().value).toBe('Uploaded: pic.png');
+  });
+});
+
+describe('pictures on ::before / ::after', () => {
+  const rules = () => Array.from(document.styleSheets).flatMap((s) => Array.from(s.cssRules, (r) => r.cssText));
+
+  function openOnGlyph() {
+    editor.destroy();
+    ui.destroy();
+    document.body.innerHTML = '<span id="logo"></span>';
+    target = document.getElementById('logo')!;
+    stubPseudoStyles({ '::before': { content: '"\ue910"' }, '::after': { backgroundImage: 'url("arrow.svg")' } });
+    ui = createUi(document);
+    editor = openEditor(ui, target, handlers);
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.documentElement.querySelectorAll('style').forEach((s) => s.remove());
+  });
+
+  it('lists each part as its own target, with the same link field', () => {
+    openOnGlyph();
+    const titles = Array.from(ui.root.querySelectorAll('h4'), (h) => h.textContent);
+    expect(titles).toEqual(expect.arrayContaining(['Before: icon glyph', 'After: background image']));
+  });
+
+  it('previews a new picture with a rule, saves it under its part, and Cancel removes the preview', () => {
+    openOnGlyph();
+    const input = Array.from(ui.root.querySelectorAll<HTMLInputElement>('input[type=text]')).find((i) => i.placeholder === 'Link to a new image')!;
+    input.value = 'https://x.com/new.png';
+    input.dispatchEvent(new Event('change'));
+    expect(rules().join()).toContain('new.png');
+    expect(button('Save').disabled).toBe(false);
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ pseudo: { before: 'https://x.com/new.png' } });
+    editor.revert();
+    expect(rules()).toHaveLength(0);
+    expect(target.attributes).toHaveLength(1); // only its id: the preview marker is gone
+  });
+
+  it('does not count our own marker as a hand edit', () => {
+    openOnGlyph();
+    const input = Array.from(ui.root.querySelectorAll<HTMLInputElement>('input[type=text]')).find((i) => i.placeholder === 'Link to a new image')!;
+    input.value = 'https://x.com/new.png';
+    input.dispatchEvent(new Event('change'));
+    button('Save').click();
+    expect(Object.keys(handlers.onSave.mock.calls[0]![0])).toEqual(['pseudo']);
+  });
+
+  it('says so when the site blocks the new address, and not for unrelated violations', () => {
+    openOnGlyph();
+    const input = Array.from(ui.root.querySelectorAll<HTMLInputElement>('input[type=text]')).find((i) => i.placeholder === 'Link to a new image')!;
+    input.value = 'https://lh3.googleusercontent.com/a.png';
+    input.dispatchEvent(new Event('change'));
+    const violation = (blockedURI: string, effectiveDirective: string) =>
+      document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), { blockedURI, effectiveDirective, violatedDirective: effectiveDirective }));
+    const message = () => ui.root.querySelector<HTMLElement>('.error:not([hidden])')?.textContent;
+    violation('https://other.com', 'img-src');
+    violation('https://lh3.googleusercontent.com', 'script-src');
+    expect(message()).toBeUndefined();
+    violation('https://lh3.googleusercontent.com', 'img-src');
+    expect(message()).toBe("This site's security policy blocks images from that address. Try uploading a file instead.");
+  });
+});
+
+describe('an element whose picture is already swapped', () => {
+  const rows = () => Array.from(ui.root.querySelectorAll('.row:not(.media)'), (r) => r.querySelector('input')!.value);
+
+  beforeEach(() => {
+    editor.destroy();
+    ui.destroy();
+    document.body.innerHTML = '<img id="i" alt="a" src="theirs.png" srcset="theirs2.png 2x">';
+    target = document.getElementById('i')!;
+    apply(target, { image: 'ours.png' });
+    ui = createUi(document);
+    editor = openEditor(ui, target, handlers);
+  });
+
+  it('leaves the picture attributes to the picture field', () => {
+    expect(rows()).toEqual(['id', 'alt']);
+  });
+
+  it('saves other attribute changes without touching the picture', () => {
+    const alt = Array.from(ui.root.querySelectorAll('.row:not(.media)')).find((r) => r.querySelector('input')!.value === 'alt')!;
+    type(alt.querySelectorAll('input')[1]!, 'b');
+    expect(target.getAttribute('src')).toBe('ours.png');
+    button('Save').click();
+    expect(handlers.onSave).toHaveBeenCalledWith({ attrs: { alt: 'b' } });
+  });
+});
+
+describe('preview after save', () => {
+  it('stays when the panel goes, until dropPreview', () => {
+    editor.destroy();
+    ui.destroy();
+    document.body.innerHTML = '<span id="logo"></span>';
+    target = document.getElementById('logo')!;
+    stubPseudoStyles({ '::before': { content: '"\ue910"' } });
+    ui = createUi(document);
+    editor = openEditor(ui, target, handlers);
+    const input = Array.from(ui.root.querySelectorAll<HTMLInputElement>('input[type=text]')).find((i) => i.placeholder === 'Link to a new image')!;
+    input.value = 'https://x.com/new.png';
+    input.dispatchEvent(new Event('change'));
+    editor.destroy();
+    expect(target.hasAttribute('data-inspect-saver-preview')).toBe(true);
+    editor.dropPreview();
+    expect(target.hasAttribute('data-inspect-saver-preview')).toBe(false);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('picture note', () => {
+  const note = () => ui.root.querySelector('.note')?.textContent ?? null;
+
+  it('is not shown for an element without a picture', () => {
+    expect(note()).toBeNull();
+  });
+
+  it('suggests not uploading private photos', () => {
+    editor.destroy();
+    ui.destroy();
+    document.body.innerHTML = '<img id="i" src="a.png">';
+    target = document.getElementById('i')!;
+    ui = createUi(document);
+    editor = openEditor(ui, target, handlers);
+    expect(note()).toContain('private photos');
   });
 });

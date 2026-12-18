@@ -1,8 +1,9 @@
-import type { Changes, Edit, Scope } from './types';
+import type { Changes, Edit, PseudoPart, Scope } from './types';
 
 const APP = 'inspect-saver';
 const VERSION = 1;
 const SCOPES: Scope[] = ['site', 'path', 'url'];
+const PSEUDO_PARTS: PseudoPart[] = ['before', 'after'];
 
 /** The export file body: every edit, pretty-printed so it diffs well. */
 export function serializeEdits(edits: Edit[]): string {
@@ -24,6 +25,14 @@ function stringMap(value: unknown, what: string): Record<string, string | null> 
   return { ...(value as Record<string, string | null>) };
 }
 
+/** Only `before` and `after` are kept; anything else in the object is dropped. */
+function parsePseudo(value: unknown): NonNullable<Changes['pseudo']> {
+  if (!isObj(value)) throw new Error('changes.pseudo must be an object');
+  const out: NonNullable<Changes['pseudo']> = {};
+  for (const part of PSEUDO_PARTS) if (value[part] !== undefined) out[part] = str(value[part], `changes.pseudo.${part}`);
+  return out;
+}
+
 function parseChanges(value: unknown): Changes {
   if (!isObj(value)) throw new Error('changes must be an object');
   const out: Changes = {};
@@ -32,6 +41,7 @@ function parseChanges(value: unknown): Changes {
   if (value.style !== undefined) out.style = stringMap(value.style, 'changes.style');
   if (value.image !== undefined && value.image !== null) out.image = str(value.image, 'changes.image');
   else if (value.image === null) out.image = null;
+  if (value.pseudo !== undefined) out.pseudo = parsePseudo(value.pseudo);
   for (const key of ['removed', 'blockClick'] as const) {
     if (value[key] === undefined) continue;
     if (typeof value[key] !== 'boolean') throw new Error(`changes.${key} must be true or false`);

@@ -1,5 +1,6 @@
 /** Finding the picture an element shows, so the editor can offer to replace it (see `shared/image.ts` for how). */
-import { cssImage } from '../shared/image';
+import { cssImage, pseudoPicture, type PseudoPicture } from '../shared/image';
+import type { PseudoPart } from '../shared/types';
 
 /** Uploads are stored inside the edit, so keep them small. */
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
@@ -14,6 +15,13 @@ export interface MediaSource {
   /** The address the picture has now. Empty when it has none to show (an inline SVG drawing). */
   current: string;
 }
+
+export interface PseudoSource extends MediaSource {
+  part: PseudoPart;
+}
+
+const PARTS: PseudoPart[] = ['before', 'after'];
+const KIND_LABELS: Record<PseudoPicture['kind'], string> = { glyph: 'icon glyph', background: 'background image', mask: 'mask image' };
 
 /** One address out of a `srcset` ("a.png 1x, b.png 2x"). */
 const firstCandidate = (srcset: string): string => srcset.trim().split(/\s*,\s+|\s+/)[0] ?? '';
@@ -40,6 +48,14 @@ export function detectMedia(el: Element): MediaSource | null {
   return css ? { label: 'Background image', current: css.url } : null;
 }
 
+/** The pictures drawn by an element's `::before` and `::after` (icon-font glyphs, backgrounds), one entry per part that draws one. */
+export function detectPseudoMedia(el: Element): PseudoSource[] {
+  return PARTS.flatMap((part) => {
+    const picture = pseudoPicture(el, part);
+    return picture ? [{ part, label: `${part === 'before' ? 'Before' : 'After'}: ${KIND_LABELS[picture.kind]}`, current: picture.url }] : [];
+  });
+}
+
 /** Elements around `el` that show a picture: the SVG it sits inside, and the pictures within it. */
 export function findPictures(el: Element, limit = 6): Element[] {
   const found: Element[] = [];
@@ -49,7 +65,7 @@ export function findPictures(el: Element, limit = 6): Element[] {
     if (i >= SCAN_LIMIT || found.length >= limit) break;
     const insideSvg = candidate.closest('svg');
     if (candidate.localName === 'source' || (insideSvg && insideSvg !== candidate && candidate.localName !== 'image')) continue;
-    if (detectMedia(candidate)) found.push(candidate);
+    if (detectMedia(candidate) || detectPseudoMedia(candidate).length) found.push(candidate);
   }
   return found;
 }

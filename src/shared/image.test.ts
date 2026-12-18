@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, diff, snapshot } from './diff';
-import { clearImage, imageOf, setImage } from './image';
+import { stubPseudoStyles } from '../test-helpers';
+import { clearImage, imageOf, pseudoPicture, setImage } from './image';
 
 function make(html: string, selector?: string): HTMLElement {
   document.body.innerHTML = html;
@@ -108,5 +109,38 @@ describe('replace image', () => {
     expect(diff(after, before)).toEqual({ image: null });
     apply(img, { image: null });
     expect(snapshot(img)).toEqual(before);
+  });
+});
+
+describe('pseudoPicture', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const el = () => make('<span class="logo"></span>');
+
+  it('finds an icon-font glyph (text content, no address)', () => {
+    stubPseudoStyles({ '::before': { content: '"\ue910"' } });
+    expect(pseudoPicture(el(), 'before')).toEqual({ kind: 'glyph', url: '' });
+  });
+
+  it('finds a background or a mask picture with its address, per part', () => {
+    stubPseudoStyles({ '::after': { backgroundImage: 'url("data:image/svg+xml;base64,AAA")', content: '""' }, '::before': { maskImage: 'url("m.svg")' } });
+    const span = el();
+    expect(pseudoPicture(span, 'after')).toEqual({ kind: 'background', url: 'data:image/svg+xml;base64,AAA' });
+    expect(pseudoPicture(span, 'before')).toEqual({ kind: 'mask', url: 'm.svg' });
+  });
+
+  it('ignores a part that draws nothing, only blank text, or is not displayed', () => {
+    stubPseudoStyles({ '::before': { content: '" "' }, '::after': { content: '"x"', display: 'none' } });
+    const span = el();
+    expect(pseudoPicture(span, 'before')).toBeNull();
+    expect(pseudoPicture(span, 'after')).toBeNull();
+  });
+});
+
+describe('pseudoPicture on a replaced glyph', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is still a glyph, with the picture drawn over it as its address', () => {
+    stubPseudoStyles({ '::before': { content: '"\ue910"', backgroundImage: 'url("saved.png")' } });
+    expect(pseudoPicture(make('<span></span>'), 'before')).toEqual({ kind: 'glyph', url: 'saved.png' });
   });
 });

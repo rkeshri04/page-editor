@@ -61,6 +61,21 @@ describe('export / import', () => {
     expect(parseImport(serializeEdits([e]))[0]!.changes).toEqual({ image: null });
   });
 
+  it('round-trips a picture on ::before / ::after, and drops unknown parts', () => {
+    const e = make('https://a.com/', { changes: { pseudo: { before: 'a.png', after: 'b.png' } } });
+    expect(parseImport(serializeEdits([e]))[0]!.changes).toEqual({ pseudo: { before: 'a.png', after: 'b.png' } });
+    const file = JSON.parse(serializeEdits([e]));
+    file.edits[0].changes.pseudo.marker = 'x.png';
+    expect(parseImport(JSON.stringify(file))[0]!.changes.pseudo).toEqual({ before: 'a.png', after: 'b.png' });
+    file.edits[0].changes.pseudo.before = 5;
+    expect(() => parseImport(JSON.stringify(file))).toThrow('changes.pseudo.before must be text');
+  });
+
+  it('still reads edits saved before pictures on pseudo-elements existed', () => {
+    const e = make('https://a.com/', { changes: { image: 'a.png' } });
+    expect(parseImport(serializeEdits([e]))[0]!.changes).toEqual({ image: 'a.png' });
+  });
+
   it('drops unknown fields', () => {
     const file = JSON.parse(serializeEdits([make('https://a.com/')]));
     file.edits[0].evil = 'x';

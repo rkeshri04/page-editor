@@ -56,6 +56,15 @@ describe('generateSelector', () => {
   });
 });
 
+describe('own markers', () => {
+  it('are never used to build a selector', () => {
+    document.body.innerHTML = '<div><img data-inspect-saver-applied="1"><img></div>';
+    const img = document.querySelector('img')!;
+    expect(generateSelector(img)).not.toContain('inspect-saver');
+    expect(resolveElement(document, generateSelector(img))).toBe(img);
+  });
+});
+
 describe('xpath fallback', () => {
   it('finds the element', () => {
     for (const el of Array.from(document.querySelectorAll('*'))) {

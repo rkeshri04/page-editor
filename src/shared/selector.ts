@@ -1,4 +1,5 @@
 /** Selector generation and resolution. Prefers ids and data-* attributes, avoids hashed classes. */
+import { isOwnAttr } from './marker';
 
 const HASHED_PREFIX = /^(css|sc|jsx|emotion|svelte|styled|jss)-/i;
 
@@ -35,7 +36,7 @@ function isUnique(el: Element, selector: string): boolean {
 
 function dataAttribute(el: Element): string | null {
   for (const attr of Array.from(el.attributes)) {
-    if (attr.name.startsWith('data-') && attr.value && attr.value.length <= 60) {
+    if (attr.name.startsWith('data-') && !isOwnAttr(attr.name) && attr.value && attr.value.length <= 60) {
       return `[${attr.name}="${escapeString(attr.value)}"]`;
     }
   }

@@ -1,3 +1,5 @@
+import type { PseudoPart } from './types';
+
 /**
  * "Replace image": show a chosen picture in place of what the element shows now. How depends on the element:
  *  - `<img>`, `<picture>`, `<input type=image>`, `<video>` poster, SVG `<image>`: the source attribute(s). A `srcset`
@@ -55,6 +57,31 @@ export function cssImage(el: Element): { mode: CssMode; url: string } | null {
   return mask ? { mode: 'mask', url: mask[2] ?? '' } : null;
 }
 
+/** A CSS `url("...")` value for an address, safe against quotes and newlines in it. */
+export const cssUrl = (url: string): string => `url("${url.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}")`;
+
+/** What a `::before` / `::after` draws: an icon-font glyph (text content), or a background or mask picture. */
+export interface PseudoPicture {
+  kind: 'glyph' | CssMode;
+  /** Address of the picture; empty for a glyph. */
+  url: string;
+}
+
+/**
+ * The picture one pseudo-element draws, or null when it draws none (or is not generated). Icon fonts put a character
+ * from a custom font in `content`, so there is no address; only a replacement picture can stand in for it.
+ */
+export function pseudoPicture(el: Element, part: PseudoPart): PseudoPicture | null {
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el, `::${part}`);
+  if (!style || style.display === 'none') return null;
+  const background = CSS_URL.exec(style.backgroundImage)?.[2];
+  const mask = CSS_URL.exec(style.maskImage || style.getPropertyValue('-webkit-mask-image'))?.[2];
+  // A glyph with a background is either an icon over a picture or our own replacement (it keeps the glyph, transparent).
+  if (/^(["'])(.*)\1$/s.exec(style.content)?.[2]?.trim()) return { kind: 'glyph', url: background ?? '' };
+  if (background !== undefined) return { kind: 'background', url: background };
+  return mask !== undefined ? { kind: 'mask', url: mask } : null;
+}
+
 /** Attribute writes for the element types whose picture is an attribute; null for the others. */
 function attributeWrites(el: Element, url: string): [Element, string, string | null][] | null {
   const picture = pictureOf(el);
@@ -69,6 +96,10 @@ function attributeWrites(el: Element, url: string): [Element, string, string | n
   if (el.localName === 'image') return [[el, !el.hasAttribute('href') && el.hasAttribute('xlink:href') ? 'xlink:href' : 'href', url]];
   return null;
 }
+
+/** The element's own attributes that hold its picture (the picture field edits them, not the attribute list). */
+export const pictureAttributes = (el: Element): string[] =>
+  (attributeWrites(el, '') ?? []).filter(([target]) => target === el).map(([, name]) => name);
 
 function writeAttributes(state: Replaced, writes: [Element, string, string | null][]): void {
   for (const [target, name, value] of writes) {
@@ -103,7 +134,7 @@ function swapSvg(svg: Element, state: Replaced, url: string): void {
 
 function writeStyle(el: Element, state: Replaced, url: string): void {
   const inline = (el as HTMLElement).style;
-  const value = `url("${url.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')}")`;
+  const value = cssUrl(url);
   const writes: [string, string][] =
     state.mode === 'mask'
       ? [['mask-image', 'none'], ['-webkit-mask-image', 'none'], ['background-image', value], ['background-size', 'contain'], ['background-repeat', 'no-repeat'], ['background-position', 'center']]

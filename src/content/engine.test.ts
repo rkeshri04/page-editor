@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
+import { APPLIED_ATTR } from '../shared/marker';
 import { createEdit } from '../shared/storage';
 import type { Changes } from '../shared/types';
 import { startEngine, type Engine } from './engine';
@@ -110,5 +111,64 @@ describe('engine status', () => {
     document.getElementById('t')!.textContent = 'changed';
     engine.flush();
     expect(document.getElementById('t')!.textContent).toBe('new');
+  });
+});
+
+describe('applied marker', () => {
+  it('marks an element once its picture is swapped, not for other edits', () => {
+    document.body.innerHTML = '<img id="a" src="a.png"><p id="b">x</p>';
+    engine = startEngine(document, [edit('#a', { image: 'b.png' }), edit('#b', { text: 'y' })], fast);
+    expect(document.getElementById('a')!.hasAttribute(APPLIED_ATTR)).toBe(true);
+    expect(document.getElementById('b')!.hasAttribute(APPLIED_ATTR)).toBe(false);
+  });
+
+  it('marks an element that renders later', async () => {
+    engine = startEngine(document, [edit('#late', { image: 'b.png' })], fast);
+    document.body.innerHTML = '<img id="late" src="a.png">';
+    await sleep(30);
+    expect(document.getElementById('late')!.hasAttribute(APPLIED_ATTR)).toBe(true);
+  });
+});
+
+describe('page undoing an edit', () => {
+  it('re-applies before the next paint, even right after a pass', async () => {
+    document.body.innerHTML = '<img id="a" src="theirs.png">';
+    engine = startEngine(document, [edit('#a', { image: 'ours.png' })], { minGapMs: 60_000 });
+    const img = document.getElementById('a')!;
+    expect(img.getAttribute('src')).toBe('ours.png');
+    img.setAttribute('src', 'theirs.png'); // a framework re-render
+    await Promise.resolve(); // observer callbacks run as a microtask, before rendering
+    expect(img.getAttribute('src')).toBe('ours.png');
+  });
+
+  it('re-applies at once when the page replaces the element', async () => {
+    document.body.innerHTML = '<div id="box"><img class="pic" src="theirs.png"></div>';
+    engine = startEngine(document, [edit('.pic', { image: 'ours.png' })], { minGapMs: 60_000 });
+    document.getElementById('box')!.innerHTML = '<img class="pic" src="theirs.png">';
+    await Promise.resolve();
+    expect(document.querySelector('.pic')!.getAttribute('src')).toBe('ours.png');
+  });
+
+  it('gives a page that keeps fighting only a few immediate fixes, then the normal gaps', async () => {
+    document.body.innerHTML = '<p id="a">theirs</p>';
+    engine = startEngine(document, [edit('#a', { text: 'ours' })], { minGapMs: 60_000, urgentPerSecond: 3 });
+    const p = document.getElementById('a')!;
+    for (let i = 0; i < 3; i++) {
+      p.textContent = 'theirs';
+      await Promise.resolve();
+      expect(p.textContent).toBe('ours');
+    }
+    p.textContent = 'theirs';
+    await Promise.resolve();
+    expect(p.textContent).toBe('theirs');
+  });
+
+  it('ignores changes to elements it never edited', async () => {
+    document.body.innerHTML = '<p id="a">x</p><p id="b">y</p>';
+    engine = startEngine(document, [edit('#a', { text: 'ours' })], { minGapMs: 60_000 });
+    document.getElementById('a')!.textContent = 'theirs';
+    document.getElementById('b')!.textContent = 'z';
+    await Promise.resolve();
+    expect(document.getElementById('a')!.textContent).toBe('ours');
   });
 });
