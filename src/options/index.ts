@@ -24,7 +24,7 @@ exportButton.addEventListener('click', async () => {
   const edits = await sendToBackground({ type: 'edits-all' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([serializeEdits(edits)], { type: 'application/json' }));
-  link.download = `inspect-saver-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `page-editor-${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   URL.revokeObjectURL(link.href);
   say(`Exported ${plural(edits.length, 'inspect element')}.`);

@@ -38,7 +38,7 @@ async function connectToPage(): Promise<void> {
     pick.disabled = false;
     site.hidden = false;
   } catch {
-    status.textContent = 'Inspect Saver can’t run on this page. If this is on a regular website, try reloading the page.';
+    status.textContent = 'Page Editor can’t run on this page. If this is on a regular website, try reloading the page.';
   }
 }
 

@@ -25,8 +25,8 @@ const HTML = '<a id="x" class="old" href="/a" style="color: red; font-size: 12px
 describe('own markers', () => {
   it('snapshot leaves out attributes the extension sets', () => {
     const el = document.createElement('img');
-    el.setAttribute('data-inspect-saver-applied', '');
-    el.setAttribute('data-inspect-saver-preview', '');
+    el.setAttribute('data-page-editor-applied', '');
+    el.setAttribute('data-page-editor-preview', '');
     el.setAttribute('alt', 'x');
     expect(snapshot(el).attrs).toEqual({ alt: 'x' });
   });

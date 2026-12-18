@@ -179,7 +179,7 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const textSection = el('div', {}, el('h4', { textContent: 'Text' }), textarea);
   textSection.hidden = !canEditText;
 
-  const head = el('div', { className: 'head' }, el('b', { textContent: 'Inspect Saver' }), parent, child);
+  const head = el('div', { className: 'head' }, el('b', { textContent: 'Page Editor' }), parent, child);
   const body = el('div', { className: 'body' },
     el('div', { className: 'target', textContent: describe(target) }),
     ...(mediaInput ? [mediaInput.section] : nearby.length ? [pictureLinks(nearby, handlers.onRetarget)] : []), ...pseudoInputs.map(({ field }) => field.section),

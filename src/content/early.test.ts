@@ -4,7 +4,7 @@ import { dropEarlyRules, keepEarlyRules, takeEarlyRules } from './early';
 import type { RuleSet } from './rules';
 
 const set: RuleSet = { hide: ['.a { display: none !important; }'], pictures: [], cover: [':is(img.b):not([x]) { visibility: hidden !important; }'] };
-const KEY = 'inspect-saver-early-rules';
+const KEY = 'page-editor-early-rules';
 
 afterEach(() => {
   sessionStorage.clear();

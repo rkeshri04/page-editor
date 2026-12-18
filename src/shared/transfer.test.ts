@@ -42,7 +42,7 @@ describe('export / import', () => {
 
   it('rejects bad files with a readable message', () => {
     expect(() => parseImport('nope')).toThrow('not valid JSON');
-    expect(() => parseImport('{"app":"other"}')).toThrow('not an Inspect Saver export');
+    expect(() => parseImport('{"app":"other"}')).toThrow('not a Page Editor export');
     expect(() => parseImport('{"app":"inspect-saver","version":9,"edits":[]}')).toThrow('Unsupported');
     expect(() => parseImport('{"app":"inspect-saver","version":1}')).toThrow('no edits list');
     const bad = JSON.parse(serializeEdits([make('https://a.com/')]));

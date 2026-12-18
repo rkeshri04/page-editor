@@ -2,7 +2,7 @@
  * Attributes the extension puts on page elements for its own use. They are never an edit: `snapshot` leaves them out
  * and `generateSelector` never builds a selector from them. The long, specific names keep a page from using them.
  */
-const PREFIX = 'data-inspect-saver-';
+const PREFIX = 'data-page-editor-';
 
 /** Set on an element once its saved picture is in place, so the cover that hid it can lift. */
 export const APPLIED_ATTR = `${PREFIX}applied`;

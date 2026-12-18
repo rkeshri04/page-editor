@@ -46,7 +46,7 @@ async function load(): Promise<void> {
   live = { engine: startEngine(document, edits), rules, ruleSet, loaded: edits.map((e) => e.id) };
 }
 
-const warn = (err: unknown) => console.warn('[Inspect Saver] could not load edits', err);
+const warn = (err: unknown) => console.warn('[Page Editor] could not load edits', err);
 
 // While the editor is open nothing re-applies saved edits (it would undo the preview); afterwards they load again.
 // Saved pictures stay in view meanwhile: element pictures are swapped on the element, pseudo-element ones keep their rule.

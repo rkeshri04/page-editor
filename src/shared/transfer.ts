@@ -1,5 +1,6 @@
 import type { Changes, Edit, PseudoPart, Scope } from './types';
 
+/** Stored in export files; kept from the original name so older backups still import. */
 const APP = 'inspect-saver';
 const VERSION = 1;
 const SCOPES: Scope[] = ['site', 'path', 'url'];
@@ -87,7 +88,7 @@ export function parseImport(text: string): Edit[] {
   } catch {
     throw new Error('This file is not valid JSON.');
   }
-  if (!isObj(data) || data.app !== APP) throw new Error('This is not an Inspect Saver export.');
+  if (!isObj(data) || data.app !== APP) throw new Error('This is not a Page Editor export.');
   if (data.version !== VERSION) throw new Error(`Unsupported export version: ${String(data.version)}.`);
   if (!Array.isArray(data.edits)) throw new Error('The export has no edits list.');
   return data.edits.map((raw, i) => {

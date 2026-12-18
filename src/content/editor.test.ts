@@ -356,9 +356,9 @@ describe('preview after save', () => {
     input.value = 'https://x.com/new.png';
     input.dispatchEvent(new Event('change'));
     editor.destroy();
-    expect(target.hasAttribute('data-inspect-saver-preview')).toBe(true);
+    expect(target.hasAttribute('data-page-editor-preview')).toBe(true);
     editor.dropPreview();
-    expect(target.hasAttribute('data-inspect-saver-preview')).toBe(false);
+    expect(target.hasAttribute('data-page-editor-preview')).toBe(false);
     vi.restoreAllMocks();
   });
 });

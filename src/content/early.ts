@@ -9,7 +9,7 @@
  */
 import type { RuleSet } from './rules';
 
-const KEY = 'inspect-saver-early-rules';
+const KEY = 'page-editor-early-rules';
 
 interface Kept {
   href: string;

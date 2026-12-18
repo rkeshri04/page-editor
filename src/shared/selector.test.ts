@@ -58,9 +58,9 @@ describe('generateSelector', () => {
 
 describe('own markers', () => {
   it('are never used to build a selector', () => {
-    document.body.innerHTML = '<div><img data-inspect-saver-applied="1"><img></div>';
+    document.body.innerHTML = '<div><img data-page-editor-applied="1"><img></div>';
     const img = document.querySelector('img')!;
-    expect(generateSelector(img)).not.toContain('inspect-saver');
+    expect(generateSelector(img)).not.toContain('page-editor');
     expect(resolveElement(document, generateSelector(img))).toBe(img);
   });
 });

@@ -6,12 +6,12 @@ export function createManifest(target, version, sizes) {
   const grayIcons = Object.fromEntries(sizes.map((size) => [size, `icons/gray-${size}.png`]));
   const base = {
     manifest_version: 3,
-    name: 'Inspect Saver',
+    name: 'Page Editor',
     version,
     description: "Saves your edits to a page's elements and re-applies them on every reload.",
     permissions: ['storage', 'activeTab'],
     icons,
-    action: { default_title: 'Inspect Saver', default_popup: 'popup.html', default_icon: grayIcons },
+    action: { default_title: 'Page Editor', default_popup: 'popup.html', default_icon: grayIcons },
     options_ui: { page: 'options.html', open_in_tab: true },
     content_scripts: [
       {
@@ -30,7 +30,7 @@ export function createManifest(target, version, sizes) {
       background: { scripts: ['background.js'] },
       browser_specific_settings: {
         gecko: {
-          id: 'inspect-saver@local',
+          id: 'page-editor@rkeshri04',
           strict_min_version: '115.0',
           // Declares that nothing leaves the device.
           data_collection_permissions: { required: ['none'] },

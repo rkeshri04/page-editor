@@ -1,5 +1,5 @@
 {
-  "name": "inspect-saver",
+  "name": "page-editor",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "firefox": "web-ext run --source-dir dist/firefox",
-    "package": "npm run build && web-ext build --source-dir dist/firefox --artifacts-dir dist/zip --overwrite-dest"
+    "sign": "npm run build && web-ext sign --source-dir dist/firefox --artifacts-dir dist/signed --channel unlisted",
+    "package": "npm run build && web-ext build --source-dir dist/chrome --artifacts-dir dist/zip --filename page-editor-chrome-{version}.zip --overwrite-dest && web-ext build --source-dir dist/firefox --artifacts-dir dist/zip --filename page-editor-firefox-{version}.zip --overwrite-dest"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.300",
