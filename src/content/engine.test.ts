@@ -172,3 +172,31 @@ describe('page undoing an edit', () => {
     expect(document.getElementById('a')!.textContent).toBe('ours');
   });
 });
+
+describe('apply engine in shadow roots', () => {
+  const host = () => {
+    const el = document.createElement('my-card');
+    document.body.append(el);
+    return el;
+  };
+
+  it('applies to an element inside a shadow root', () => {
+    host().attachShadow({ mode: 'open' }).innerHTML = '<h2 class="t">old</h2>';
+    engine = startEngine(document, [edit('my-card >>> .t', { text: 'new' })], fast);
+    expect(document.querySelector('my-card')!.shadowRoot!.querySelector('.t')!.textContent).toBe('new');
+    expect([...engine.matched]).toHaveLength(1);
+  });
+
+  it('finds it when the root is attached later, and again after it re-renders', async () => {
+    const el = host();
+    engine = startEngine(document, [edit('my-card >>> .t', { text: 'new' })], { ...fast, settleMs: 5_000 });
+    expect(engine.matched.size).toBe(0);
+    const root = el.attachShadow({ mode: 'open' });
+    root.innerHTML = '<h2 class="t">old</h2>';
+    await sleep(400);
+    expect(root.querySelector('.t')!.textContent).toBe('new');
+    root.innerHTML = '<h2 class="t">old again</h2>';
+    await sleep(50);
+    expect(root.querySelector('.t')!.textContent).toBe('new');
+  });
+});

@@ -1,5 +1,6 @@
 import { apply, diff, snapshot } from '../shared/diff';
 import { pictureAttributes } from '../shared/image';
+import { firstChildOf, inShadow, parentOf } from '../shared/shadow';
 import type { Changes, ElementState, PseudoPart } from '../shared/types';
 import { blockedMessage, watchBlockedImage } from './csp';
 import { detectMedia, detectPseudoMedia, findPictures, readImageFile, type MediaSource } from './media';
@@ -158,7 +159,8 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const media = detectMedia(target);
   const doc = target.ownerDocument;
   const mediaInput = media && mediaField(media, doc, update);
-  const pseudoInputs = detectPseudoMedia(target).map((source) => ({ part: source.part, field: mediaField(source, doc, update) }));
+  // Pictures on ::before / ::after are drawn by a rule in the page's own stylesheet, which can't reach into a shadow root.
+  const pseudoInputs = (inShadow(target) ? [] : detectPseudoMedia(target)).map((source) => ({ part: source.part, field: mediaField(source, doc, update) }));
   const preview = createPreview(doc, target);
   const nearby = media || pseudoInputs.length ? [] : findPictures(target);
   const textarea = el('textarea', { value: baseline.text ?? '' });
@@ -173,8 +175,8 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   const hint = el('div', { className: 'muted', textContent: 'Applies to the whole site. No changes yet.' });
   const save = el('button', { type: 'button', className: 'primary', textContent: 'Save', disabled: true });
   const cancel = el('button', { type: 'button', textContent: 'Cancel' });
-  const parent = el('button', { type: 'button', textContent: '↑ Parent', disabled: !target.parentElement });
-  const child = el('button', { type: 'button', textContent: '↓ Child', disabled: !target.firstElementChild });
+  const parent = el('button', { type: 'button', textContent: '↑ Parent', disabled: !parentOf(target) });
+  const child = el('button', { type: 'button', textContent: '↓ Child', disabled: !firstChildOf(target) });
 
   const textSection = el('div', {}, el('h4', { textContent: 'Text' }), textarea);
   textSection.hidden = !canEditText;
@@ -237,8 +239,14 @@ export function openEditor(ui: Ui, target: Element, handlers: EditorHandlers): E
   removeBox.addEventListener('change', update);
   textarea.addEventListener('input', update);
   lockBox.addEventListener('change', update);
-  parent.addEventListener('click', () => target.parentElement && handlers.onRetarget(target.parentElement));
-  child.addEventListener('click', () => target.firstElementChild && handlers.onRetarget(target.firstElementChild));
+  parent.addEventListener('click', () => {
+    const up = parentOf(target);
+    if (up) handlers.onRetarget(up);
+  });
+  child.addEventListener('click', () => {
+    const down = firstChildOf(target);
+    if (down) handlers.onRetarget(down);
+  });
   cancel.addEventListener('click', handlers.onCancel);
   save.addEventListener('click', () => {
     const result = changes();

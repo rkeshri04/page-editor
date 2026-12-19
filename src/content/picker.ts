@@ -1,3 +1,4 @@
+import { deepElementFromPoint, firstChildOf, parentOf } from '../shared/shadow';
 import type { Ui } from './ui';
 
 export interface PickerHandlers {
@@ -16,7 +17,7 @@ const swallow = (e: Event) => {
 /**
  * Pick mode. A full-screen shield catches the pointer, so page elements get no events at all;
  * the element underneath is found with `elementsFromPoint`. Click or Enter picks, ArrowUp/ArrowDown
- * walk to the parent/child, Esc cancels. Returns a function that ends pick mode (the highlight stays).
+ * walk to the parent/child (through shadow roots too), Esc cancels. Returns a function that ends pick mode (the highlight stays).
  */
 export function startPicker(ui: Ui, doc: Document, handlers: PickerHandlers): () => void {
   const win = doc.defaultView!;
@@ -31,7 +32,7 @@ export function startPicker(ui: Ui, doc: Document, handlers: PickerHandlers): ()
   };
 
   const onMove = (e: MouseEvent) => {
-    const el = doc.elementsFromPoint(e.clientX, e.clientY).find((c) => c !== ui.host) ?? null;
+    const el = deepElementFromPoint(doc, e.clientX, e.clientY, ui.host);
     if (el === hovered) return;
     hovered = el;
     trail.length = 0;
@@ -56,13 +57,13 @@ export function startPicker(ui: Ui, doc: Document, handlers: PickerHandlers): ()
       const picked = current;
       stop();
       handlers.onPick(picked);
-    } else if (e.key === 'ArrowUp' && current?.parentElement) {
+    } else if (e.key === 'ArrowUp' && current && parentOf(current)) {
       swallow(e);
       trail.push(current);
-      select(current.parentElement);
+      select(parentOf(current));
     } else if (e.key === 'ArrowDown' && current) {
       swallow(e);
-      const child = trail.pop() ?? current.firstElementChild;
+      const child = trail.pop() ?? firstChildOf(current);
       if (child) select(child);
     }
   };

@@ -1,7 +1,12 @@
 import { apply } from '../shared/diff';
 import { APPLIED_ATTR } from '../shared/marker';
 import { resolveElement } from '../shared/selector';
+import { isShadowPath } from '../shared/shadow';
 import type { Edit } from '../shared/types';
+
+const OBSERVED = { childList: true, subtree: true, attributes: true, characterData: true };
+/** How often an edit inside a shadow root is looked for while the page is young. */
+const RETRY_MS = 250;
 
 export interface EngineOptions {
   /** How long after start the page is watched closely (and counts as still being searched). */
@@ -41,6 +46,20 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Urgent passes in the current one-second window. */
   let urgent = { count: 0, since: 0 };
+  /** Shadow roots already watched: the document observer can't see inside them. */
+  const watched = new WeakSet<ShadowRoot>();
+  const watchRoot = (root: ShadowRoot) => {
+    if (watched.has(root)) return;
+    watched.add(root);
+    observer.observe(root, OBSERVED);
+  };
+  /** Edits inside shadow roots. A root may be attached after its host (nothing to observe yet), so these are looked for again on a timer. */
+  const inShadows = edits.filter((e) => isShadowPath(e.selector));
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const retryLater = () => {
+    clearTimeout(retry);
+    if (inShadows.some((e) => !found.get(e.id)?.isConnected)) retry = setTimeout(pass, searching ? RETRY_MS : slowGapMs);
+  };
 
   const pass = () => {
     timer = undefined;
@@ -49,7 +68,7 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
       try {
         let el = found.get(edit.id);
         if (!el?.isConnected) {
-          el = resolveElement(doc, edit.selector, edit.fallbacks) ?? undefined;
+          el = resolveElement(doc, edit.selector, edit.fallbacks, watchRoot) ?? undefined;
           if (el) found.set(edit.id, el);
         }
         if (el) {
@@ -62,6 +81,7 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
         // A bad edit must never break the page or the other edits.
       }
     }
+    retryLater();
   };
 
   /**
@@ -96,12 +116,13 @@ export function startEngine(doc: Document, edits: Edit[], { settleMs = 20_000, m
   const settled = setTimeout(() => (searching = false), settleMs);
 
   pass();
-  observer.observe(doc, { childList: true, subtree: true, attributes: true, characterData: true });
+  observer.observe(doc, OBSERVED);
   return {
     stop() {
       searching = false;
       observer.disconnect();
       clearTimeout(timer);
+      clearTimeout(retry);
       clearTimeout(settled);
     },
     flush() {

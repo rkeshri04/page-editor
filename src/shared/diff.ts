@@ -2,6 +2,7 @@ import { hide, hiddenDisplay, isHidden, setHiddenDisplay, unhide } from './hide'
 import { clearImage, imageOf, replacedAttrs, replacedStyle, setImage } from './image';
 import { isOwnAttr } from './marker';
 import { isLocked, lock, lockedHref, lockedStyle, setLockedHref, unlock } from './lock';
+import { getText, setText } from './text';
 import type { Changes, ElementState } from './types';
 
 /** Snapshot an element's editable state. Style is read from the inline `style` attribute only. */
@@ -42,7 +43,7 @@ export function snapshot(el: Element): ElementState {
     else delete style[prop];
   }
   return {
-    text: el.children.length === 0 ? (el.textContent ?? '') : null,
+    text: getText(el),
     attrs,
     style,
     removed: isHidden(el),
@@ -87,8 +88,8 @@ function syncValue(el: Element, value: string | null): void {
 
 /** Apply saved changes to an element. `pseudo` pictures are not applied here: they are stylesheet rules (see `content/rules.ts`). Hiding goes last, so the other changes are in place whenever it is shown again. */
 export function apply(el: Element, changes: Changes): void {
-  if (changes.text !== undefined && el.textContent !== changes.text) {
-    el.textContent = changes.text;
+  if (changes.text !== undefined) {
+    setText(el, changes.text);
     if (el instanceof HTMLTextAreaElement) el.value = changes.text;
   }
   for (const [name, value] of Object.entries(changes.attrs ?? {})) {

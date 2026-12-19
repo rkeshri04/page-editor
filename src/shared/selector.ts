@@ -1,5 +1,6 @@
 /** Selector generation and resolution. Prefers ids and data-* attributes, avoids hashed classes. */
 import { isOwnAttr } from './marker';
+import { SHADOW_SEP, hostsOf, queryDeep } from './shadow';
 
 const HASHED_PREFIX = /^(css|sc|jsx|emotion|svelte|styled|jss)-/i;
 
@@ -21,22 +22,24 @@ function escapeString(value: string): string {
   return value.replace(/["\\]/g, '\\$&');
 }
 
-function matchCount(doc: Document, selector: string): number {
-  try {
-    return doc.querySelectorAll(selector).length;
-  } catch {
-    return 0;
-  }
+/** The document or shadow root the element sits directly in: selectors are unique within it. */
+function scopeOf(el: Element): ParentNode {
+  const root = el.getRootNode();
+  return 'querySelectorAll' in root ? (root as ParentNode) : el.ownerDocument;
 }
 
 function isUnique(el: Element, selector: string): boolean {
-  const doc = el.ownerDocument;
-  return matchCount(doc, selector) === 1 && doc.querySelector(selector) === el;
+  try {
+    const matches = scopeOf(el).querySelectorAll(selector);
+    return matches.length === 1 && matches[0] === el;
+  } catch {
+    return false;
+  }
 }
 
 function dataAttribute(el: Element): string | null {
   for (const attr of Array.from(el.attributes)) {
-    if (attr.name.startsWith('data-') && !isOwnAttr(attr.name) && attr.value && attr.value.length <= 60) {
+    if (attr.name.startsWith('data-') && !isOwnAttr(attr.name) && attr.value && attr.value.length <= 60 && !attr.value.includes('>>>')) {
       return `[${attr.name}="${escapeString(attr.value)}"]`;
     }
   }
@@ -59,8 +62,8 @@ function segment(el: Element): string {
   return step;
 }
 
-/** Shortest child-combinator CSS selector, walking up from `el` until it matches only `el`. */
-export function generateSelector(el: Element): string {
+/** Shortest child-combinator CSS selector, walking up from `el` until it matches only `el` (within its own shadow root). */
+function generateLocalSelector(el: Element): string {
   let current: Element | null = el;
   let selector = '';
   while (current) {
@@ -75,6 +78,11 @@ export function generateSelector(el: Element): string {
     current = current.parentElement;
   }
   return selector;
+}
+
+/** The selector of `el`: one part per shadow root it sits in (outermost host first), joined with `SHADOW_SEP`. */
+export function generateSelector(el: Element): string {
+  return [...hostsOf(el), el].map(generateLocalSelector).join(SHADOW_SEP);
 }
 
 /** Absolute XPath, anchored on the nearest ancestor id when there is one. */
@@ -162,21 +170,14 @@ function queryXPath(doc: Document, xpath: string): Element | null {
   }
 }
 
-function queryCss(doc: Document, selector: string): Element | null {
-  try {
-    return doc.querySelector(selector);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Find the element. Normally the CSS selector goes first, then each XPath fallback. A selector that counts
  * siblings (`:nth-of-type`) breaks when the page adds one, so there the fallbacks (anchors first) go first.
+ * Selectors may cross shadow roots (see `shadow.ts`; `onRoot` hears of each one entered); XPath cannot, so those have no fallbacks.
  * Null when nothing matches.
  */
-export function resolveElement(doc: Document, selector: string, fallbacks: string[] = []): Element | null {
-  const byCss = () => queryCss(doc, selector);
+export function resolveElement(doc: Document, selector: string, fallbacks: string[] = [], onRoot?: (root: ShadowRoot) => void): Element | null {
+  const byCss = () => queryDeep(doc, selector, onRoot);
   const byFallback = () => {
     for (const xpath of fallbacks) {
       const found = queryXPath(doc, xpath);

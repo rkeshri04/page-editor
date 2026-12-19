@@ -1,4 +1,5 @@
 import { splitChanges } from '../shared/changes';
+import { inShadow } from '../shared/shadow';
 import { generateAnchors, generateSelector, generateXPath } from '../shared/selector';
 import { sendToBackground } from '../shared/messages';
 import { createEdit } from '../shared/storage';
@@ -60,8 +61,9 @@ export function startPickSession(doc: Document, hooks: SessionHooks, known?: Kno
   function edit(target: Element, saved?: KnownElement) {
     // These must be generated before any change touches the element.
     const selector = saved?.selector ?? generateSelector(target);
-    const anchors = saved ? [] : generateAnchors(target);
-    const absolute = generateXPath(target);
+    // XPath can't cross a shadow boundary, so an element in a shadow root is found by its selector alone.
+    const anchors = saved || inShadow(target) ? [] : generateAnchors(target);
+    const absolute = inShadow(target) ? [] : [generateXPath(target)];
     editor = openEditor(ui, target, {
       onCancel: cancel,
       onRetarget(next) {
@@ -74,7 +76,7 @@ export function startPickSession(doc: Document, hooks: SessionHooks, known?: Kno
         for (const record of splitChanges(changes)) {
           // An anchor built on something this edit changes would stop matching once the edit is applied.
           const changed = new Set([...Object.keys(record.attrs ?? {}), ...(record.text !== undefined ? ['text'] : [])]);
-          const fallbacks = saved?.fallbacks ?? [...anchors.filter((a) => !a.uses.some((u) => changed.has(u))).map((a) => a.xpath), absolute];
+          const fallbacks = saved?.fallbacks ?? [...anchors.filter((a) => !a.uses.some((u) => changed.has(u))).map((a) => a.xpath), ...absolute];
           await sendToBackground({ type: 'edit-add', edit: createEdit({ url: doc.location.href, selector, fallbacks, changes: record, tag: target.tagName.toLowerCase() }) });
         }
         const done = editor;

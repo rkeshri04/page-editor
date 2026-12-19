@@ -87,10 +87,16 @@ describe('diff + apply', () => {
     expect(roundTrip(HTML, () => undefined).changes).toEqual({});
   });
 
-  it('does not track text of elements with children', () => {
+  it('tracks the own text of an element with children and leaves the children alone', () => {
     const el = make('<div>a<b>b</b></div>');
-    expect(snapshot(el).text).toBeNull();
+    expect(snapshot(el).text).toBe('a');
     expect(diff(snapshot(el), { ...snapshot(el), text: null })).toEqual({});
+    apply(el, { text: 'x' });
+    expect(el.innerHTML).toBe('x<b>b</b>');
+  });
+
+  it('has no text for an element with children but no text of its own', () => {
+    expect(snapshot(make('<div><b>b</b></div>')).text).toBeNull();
   });
 
   it('apply is idempotent', () => {
